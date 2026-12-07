@@ -329,7 +329,7 @@ def ingest_all_pending_evidence(
     inbox_dir: Path | None = None,
     register: ActionWatchRegister | None = None,
 ) -> IngestionResult:
-    """Master inbox runner: scans inbox and processes all uningested research drops."""
+    """Master inbox runner: scans inbox and processes all uningested research drops and email research."""
     candidates = discover_research_inbox(inbox_dir)
     reg = register or ActionWatchRegister()
     total_result = IngestionResult(files_discovered=len(candidates))
@@ -343,5 +343,19 @@ def ingest_all_pending_evidence(
         total_result.actions_registered += single_res.actions_registered
         total_result.quarantined_count += single_res.quarantined_count
         total_result.errors.extend(single_res.errors)
+
+    # Process email research and analyst signals
+    try:
+        from ipos.evidence.email_adapter import EmailEvidenceAdapter
+        adapter = EmailEvidenceAdapter(inbox_dir=inbox_dir)
+        email_items = adapter.process_all_emails(register=reg)
+        for item in email_items:
+            total_result.files_processed += 1
+            if item.item_class == "ACTION":
+                total_result.actions_registered += 1
+            else:
+                total_result.watches_registered += 1
+    except Exception as exc:
+        total_result.errors.append(f"Email adapter error: {exc}")
 
     return total_result

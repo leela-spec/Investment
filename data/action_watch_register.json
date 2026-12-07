@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-09-29T20:32:50.498937+00:00",
+  "updated_at": "2026-11-06T09:41:35.974369+00:00",
   "items": [
     {
       "item_id": "WATCH-IMF-GDP-001",
@@ -61,6 +61,57 @@
       ],
       "status": "OPEN",
       "created_at": "2026-09-29T20:32:50.496235+00:00",
+      "invalidation_metric": null,
+      "target_threshold": null
+    },
+    {
+      "item_id": "ACTION-CHARTZEIT-0e3f4541-BITCOINUSD",
+      "item_class": "ACTION",
+      "instrument_or_topic": "Bitcoin (USD) (WKN: MH0085)",
+      "action_or_condition": "Neue Position: Market-Order @ 42,20 EUR (Stop: ohne, Target: ohne)",
+      "reason_short": "Nachdem unsere Bitcoin-Position sehr unglücklich ausgestoppt wurde, baue ich heute eine neue Position auf. Der Bitcoin hat die wichtige \"Flip-Zone\" (die alte grün markierte Unterstützungszone, die mit dem Durchbruch nach unten zu einer Widerstandszon",
+      "linked_claim_ids": [
+        "CLM-0e3f4541"
+      ],
+      "evidence_refs": [
+        "data/inbox/research/20251127_102628_Chartzeit_Eilmeldung_Neue_Position.md"
+      ],
+      "status": "OPEN",
+      "created_at": "2025-11-27T10:26:28+01:00",
+      "invalidation_metric": null,
+      "target_threshold": null
+    },
+    {
+      "item_id": "ACTION-CHARTZEIT-543fa7ef-EURUSD",
+      "item_class": "ACTION",
+      "instrument_or_topic": "EUR/USD (WKN: FC015B)",
+      "action_or_condition": "Neue Position: Market-Order @ 4,55 EUR (Stop: 3,30 EUR, Target: 6,60 EUR)",
+      "reason_short": "Der Euro startet mit Rückenwind in die neue Handelswoche – und die Argumente für die Long-Seite werden stärker. Der Markt setzt zunehmend auf eine deutlich dovishere Fed, was die Erwartungen an schnelle und tiefere Zinssenkungen befeuert. Diese Umsch",
+      "linked_claim_ids": [
+        "CLM-543fa7ef"
+      ],
+      "evidence_refs": [
+        "data/inbox/research/20251203_120048_Chartzeit_Eilmeldung_Neue_Position.md"
+      ],
+      "status": "OPEN",
+      "created_at": "2025-12-03T12:00:48+01:00",
+      "invalidation_metric": "STOP_LOSS",
+      "target_threshold": 3.3
+    },
+    {
+      "item_id": "WATCH-CHARTZEIT-a1391673-MACRO",
+      "item_class": "WATCH",
+      "instrument_or_topic": "MACRO_MARKET_OUTLOOK",
+      "action_or_condition": "Monitor qualitative outlook: Chartzeit: Neue Wochenausgabe verfügbar",
+      "reason_short": "Chartzeit: Neue Wochenausgabe verfügbar Die Chartzeit Wochenausgabe ist da und kann in deinem E-Mail Postfach abgerufen werden. Viel Spaß beim Lesen!",
+      "linked_claim_ids": [
+        "CLM-a1391673"
+      ],
+      "evidence_refs": [
+        "data/inbox/research/20251207_200438_Chartzeit_Neue_Wochenausgabe_verfügbar.md"
+      ],
+      "status": "OPEN",
+      "created_at": "2025-12-07T20:04:38+01:00",
       "invalidation_metric": null,
       "target_threshold": null
     }

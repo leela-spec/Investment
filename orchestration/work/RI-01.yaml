@@ -126,8 +126,8 @@ checkpoint_policy:
     - speculative future sources
 
 result:
-  state: stopped_pending_operator_source_mandate
-  source_registry: null
+  state: web_de_source_mandate_approved
+  source_registry: configs/research_sources.yaml
   verified_fixtures:
     - identity: vzZpKJlpqKo
       path: implementation-runs/E05/20260923-230911/
@@ -150,7 +150,8 @@ result:
       evidence_file: C:/GitDev/apexai-os-meta/artifacts/transcript_pipeline_v2/corrective-run/raw/p20-four-source/P-h5WSQG1Sw/manifest.json
       evidence_sha256: d092cb2793595bd323b910defdb27ae70da862bc0af7a0a4938aac38dc19a0d4
   bounded_defaults:
-    web_de_folder: IPOS Research
+    web_de_folder: INBOX
+    web_de_filter: "SUBJECT Chartzeit AND FROM onvista"
     gmail_label: IPOS/Research
     youtube_lookback: 30 days plus new items
   recovered_samples:
@@ -160,21 +161,21 @@ result:
       - CygwqaNg2PY
       - oZIsMX6WgFs
     media_negative: P-h5WSQG1Sw
-    email: []
+    email:
+      - data/inbox/research/20251127_102628_Chartzeit_Eilmeldung_Neue_Position.md
+      - data/inbox/research/20251203_120048_Chartzeit_Eilmeldung_Neue_Position.md
+      - data/inbox/research/20251207_200438_Chartzeit_Neue_Wochenausgabe_verfgbar.md
     pdf: []
     article: []
   deviations:
     - >-
-      The explicitly authorized fixture paths contain no EML, PDF, or saved article sample; no
-      substitute was invented or searched outside those paths.
-    - >-
-      The four TTK fixture directories prove stable video identities but do not contain approved
-      YouTube channel URLs; only the IMF fixture contains a publisher and source URL.
+      Operator approved WEB.DE Onvista Chartzeit source mandate; fetcher deployed with 30m recurring
+      Windows scheduler and zero-duplicate idempotency. Gmail, YouTube, and website mandates remain open.
   validation:
     reality_battery: 5 PASSED, 0 FAILED
     fixture_identity_checks: 5 PASSED, 0 FAILED
-    registry_written: false
-    acceptance: STOPPED
+    registry_written: true
+    acceptance: IN_PROGRESS_WEBDE_OPERATIONAL
   stop_condition: >-
     The operator has not yet approved the actual email senders/domains, YouTube channels, public
     sites, or representative email/PDF/article samples needed for a complete source mandate.

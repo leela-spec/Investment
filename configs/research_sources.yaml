@@ -1,0 +1,30 @@
+schema_version: 1
+sources:
+  - id: src_webde_onvista_chartzeit
+    name: Onvista Chartzeit Research & Signals
+    owner: operator
+    source_class: web_de_email
+    server: imap.web.de
+    port: 993
+    folder: INBOX
+    approved_senders:
+      - "myonvista@mail1.onvista.de"
+      - "newsletter@onvista.de"
+      - "onvista.de"
+    approved_topics:
+      - "Chartzeit Trading-Ideen: Neue Transaktion"
+      - "Chartzeit Investment-Ideen: Neue Transaktion"
+      - "Chartzeit Marktbericht"
+      - "Chartzeit Eilmeldung"
+    reason: "Primary qualitative analyst trade ideas, new transactions, and macro market updates."
+    priority: HIGH
+    lookback_days: 7
+    detection_method: "IMAP search: SUBJECT Chartzeit AND FROM onvista"
+    classification_rules:
+      trade_signals: ["Transaktion", "Kauf", "Verkauf", "Nachkauf", "Trade", "Setup", "Neue Position"]
+      research: ["Marktbericht", "Wochenausgabe", "Markt-Update"]
+    samples:
+      positive:
+        - "data/inbox/research/20251127_102628_Chartzeit_Eilmeldung_Neue_Position.md"
+        - "data/inbox/research/20251203_120048_Chartzeit_Eilmeldung_Neue_Position.md"
+        - "data/inbox/research/20251207_200438_Chartzeit_Neue_Wochenausgabe_verfgbar.md"

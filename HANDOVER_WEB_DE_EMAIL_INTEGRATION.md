@@ -274,20 +274,28 @@ The WEB.DE integration is complete only when RI-04 proves that:
 
 ---
 
-## 9. Suggested Opening Prompt for the Next Chat
+## 10. Operational Implementation & Production Status (2026-11-05)
 
-```text
-You are guiding me through the WEB.DE research-email integration for IPOS in
-C:\GitDev\Investment.
+The WEB.DE email research integration was fully built, verified, and placed on a 30-minute Windows Task Scheduler loop on 2026-11-05 per ADR-003 lean architecture principles:
 
-Read HANDOVER_WEB_DE_EMAIL_INTEGRATION.md first. Then follow the canonical frontier in
-PROJECT_STATE.md and orchestration/state.yaml. Work on only the active packet; do not start RI-04
-until RI-01, RI-02, and RI-03 are accepted.
+1. **Source Mandate Approved:**
+   - Saved in [`configs/research_sources.yaml`](configs/research_sources.yaml).
+   - Approved Senders: `myonvista@mail1.onvista.de`, `newsletter@onvista.de`, `onvista.de`.
+   - Topics: `Chartzeit Trading-Ideen: Neue Transaktion`, `Chartzeit Investment-Ideen: Neue Transaktion`, `Chartzeit Marktbericht`, `Chartzeit Eilmeldung`.
+2. **Implementation Engine:**
+   - Fetcher: [`scripts/fetch_research_emails.py`](scripts/fetch_research_emails.py) (native Python IMAP SSL `imap.web.de:993`).
+   - Headless Automated Wrapper: [`scripts/run_email_fetch_automated.ps1`](scripts/run_email_fetch_automated.ps1) (with log rotation and `data/exports/email_fetch_status.json` metrics export).
+   - Scheduler Registration: [`scripts/register_email_scheduler.ps1`](scripts/register_email_scheduler.ps1).
+3. **Task Scheduler Registration:**
+   - Task Name: `IPOS Research Email Poller`.
+   - Schedule: Runs every **30 minutes**, 24/7.
+   - Status: Active / `Ready`.
+4. **Idempotency & Custody:**
+   - Original `.eml` files stored in `data/inbox/research/raw/`.
+   - Converted clean Markdown with YAML frontmatter saved to `data/inbox/research/`.
+   - Attachments extracted to `data/inbox/research/attachments/`.
+   - Receipts indexed in `data/inbox/research/.ingested/email_receipts.json`. Duplicate runs produce 0 duplicates.
+5. **Secrets Handling:**
+   - Credentials load exclusively from local `C:\GitDev\Investment\.env` (gitignored). No secrets logged or committed.
 
-Guide me through one concrete operator action at a time. Begin with the current RI-01 blocker.
-Use "IPOS Research" as the bounded WEB.DE folder. Ask only for information that cannot be recovered
-from the repository. Never ask me to paste passwords, OAuth tokens, API keys, cookies, or mailbox
-credentials. Do not scan my whole mailbox, deploy blocked services, alter portfolio arithmetic, or
-automate broker execution.
-```
 

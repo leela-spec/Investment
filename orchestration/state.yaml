@@ -69,12 +69,18 @@ required_preflight:
 
 component_dispositions:
   karakeep:
-    status: most_likely_not_relevant
+    status: retired_adr_003
     rationale: >-
-      Generic custody, archiving, search, tags, and summaries do not by themselves create
-      grounded investment statements or portfolio implications. RI-11 must determine whether
-      Karakeep has unique value in a proven external toolchain before any further integration.
-    implementation_gate: Do not extend or depend on Karakeep until RI-11 is accepted.
+      Formally retired per ADR-003. Generic custody, archiving, search, tags, and summaries do
+      not create grounded investment statements. Replaced by lean zero-container on-demand stack:
+      IBM Docling (PDFs), Trafilatura (web), Obsidian Web Clipper, and SQLite FTS5.
+    implementation_gate: Retired. Do not deploy, extend, or depend on Karakeep.
+  activepieces:
+    status: architectural_probation_adr_003
+    rationale: >-
+      Placed on probation per ADR-003. All quantitative and portfolio logic forbidden. Standalone
+      duplicate Postgres/Redis containers eliminated; weekly scheduling handled by Windows Task
+      Scheduler and native Python Telegram dispatch.
 
 active_packet: RI-11
 
@@ -86,29 +92,29 @@ work:
     dependencies: []
   RI-02:
     title: Deploy and prove Karakeep custody
-    status: deprioritized_most_likely_not_relevant
+    status: retired_adr_003
     packet: null
-    dependencies: [RI-11]
+    dependencies: []
   RI-03:
     title: Deploy and prove Activepieces routing
-    status: blocked
+    status: architectural_probation_adr_003
     packet: null
     dependencies: [RI-01]
   RI-04:
     title: Automate bounded WEB.DE and Gmail research intake
     status: blocked
     packet: orchestration/work/RI-04.yaml
-    dependencies: [RI-01, RI-02, RI-03]
+    dependencies: [RI-01]
   RI-05:
     title: Automate approved YouTube discovery and media handoff
     status: blocked
     packet: orchestration/work/RI-05.yaml
-    dependencies: [RI-01, RI-02]
+    dependencies: [RI-01]
   RI-06:
     title: Wire Karakeep export to IPOS evidence intake
-    status: superseded_pending_ri_11
+    status: retired_adr_003
     packet: null
-    dependencies: [RI-11]
+    dependencies: []
   RI-07:
     title: End-to-end practitioner acceptance
     status: blocked
@@ -153,6 +159,8 @@ openproject:
   work_packages_created: false
 
 next_action: >-
-  Execute RI-11 as a research-only comparison of battle-proven external software, deterministic
-  tools, and OpenRouter-compatible skills. Do not trust existing IPOS extraction outputs as proof,
-  do not implement candidates, and do not extend Karakeep unless the research justifies it.
+  1) Task A (Option 2): Expand configs/research_sources.yaml with approved YouTube channel URLs and
+  public financial RSS/web feeds (RI-05 / RI-08).
+  2) Task B (Option 3): Execute offline acceptance battery (RI-10: uv run ipos fixture-acceptance)
+  to verify complete macro-to-portfolio pipeline reproducibility.
+  3) Advance research toolchain comparison per RI-11.
