@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine A overview</title>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--mut:#59636e;--card:#f6f8fa;--line:#d0d7de;--ok-bg:#e6f4ea;--ok:#1a7f37;--bad-bg:#fde8e8;--bad:#c62828;--warn-bg:#fff4d6;--warn:#9a6700;--info-bg:#e7f0fd;--info:#0b5cad}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--card:#161b22;--line:#30363d;--ok-bg:#12261a;--ok:#56d364;--bad-bg:#2d1618;--bad:#ff7b72;--warn-bg:#2b2208;--warn:#e3b341;--info-bg:#0f2438;--info:#79c0ff}}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:24px 16px 64px}
+main{max-width:820px;margin:0 auto}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:19px;margin:44px 0 6px;padding-top:12px;border-top:1px solid var(--line)}
+p{margin:6px 0 12px}
+a{color:var(--info)}
+code{font:13px ui-monospace,Consolas,monospace;background:var(--card);padding:1px 5px;border-radius:4px}
+.sub{color:var(--mut);margin:0 0 20px}
+.verdict{background:var(--bad-bg);border:1px solid var(--bad);border-radius:10px;padding:14px 18px;margin:16px 0}
+.verdict b{color:var(--bad)}
+table{border-collapse:collapse;width:100%;margin:10px 0}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;font-size:15px}
+th{background:var(--card)}
+td.q{width:30%;font-weight:600}
+svg{width:100%;height:auto;display:block;margin:10px 0 4px}
+svg text{fill:var(--fg);font:14px system-ui,sans-serif}
+svg .ts{fill:var(--mut);font-size:12px}
+svg .th{font-weight:600}
+svg .bx{fill:var(--card);stroke:var(--line)}
+svg .ok{fill:var(--ok-bg);stroke:var(--ok)}
+svg .bad{fill:var(--bad-bg);stroke:var(--bad)}
+svg .warn{fill:var(--warn-bg);stroke:var(--warn)}
+svg .info{fill:var(--info-bg);stroke:var(--info)}
+svg rect,svg path.box{stroke-width:1}
+svg .arr{stroke:var(--mut);stroke-width:1.5;fill:none;marker-end:url(#a)}
+svg .ld{stroke:var(--mut);stroke-width:1;stroke-dasharray:3 3;fill:none}
+.cap{color:var(--mut);font-size:14px;margin:0 0 8px}
+.chip{display:inline-block;padding:0 8px;border-radius:10px;font-size:13px;border:1px solid}
+.chip.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.chip.bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.chip.warn{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+ul.files{padding-left:20px}
+ul.files li{margin:3px 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs></svg>
+<main>
+
+<h1>Machine A in one page</h1>
+<p class="sub">Market data to risk budget. Checked 2026-12-07 against the real files. Read-only: nothing in the repo was changed except this folder. Spec: <a href="spec.md">spec.md</a>. Evidence: <a href="findings.md">findings.md</a>.</p>
+
+<div class="verdict">
+<b>The short verdict.</b> Machine A does honest arithmetic, and I reproduced its numbers by hand. But 9 of its 22 inputs are frozen July placeholders, and they carry 51% of the budget's weight. The reported risk budget of 26.9 would be about 23.4 with real data. The stance tilts move more than that: Credit goes from -0.05 to -0.68. The fix needs a free FRED key that only you can set, plus one small code patch.
+</div>
+
+<h2>Your questions, in plain words</h2>
+<table>
+<tr><td class="q">What are the assumptions?</td><td>Seven, in <a href="spec.md#assumptions">spec.md</a>. The ones that matter: the 22 measurements are enough; all 8 modules deserve equal weight; one S&amp;P 500 regime label may halve the budget; a stale series is harmless; a failing critical series stops the run. The last two are false today.</td></tr>
+<tr><td class="q">What goes in?</td><td>22 market series (rates, credit, dollar, stocks, oil, gold, jobless claims and similar), pulled from free sources, plus a free FRED key that you set yourself.</td></tr>
+<tr><td class="q">What goes out?</td><td>One number from 0 to 100 (the risk budget), a regime label, 8 stance tilts, a confidence, and the files <code>snapshot.json</code>, <code>report.md</code>, <code>report.html</code>.</td></tr>
+<tr><td class="q">How does it create value?</td><td>It replaces watching 22 charts and deciding by feel with one repeatable weekly dial. Machine B then scales your positions by that dial, so a wrong dial changes real trims.</td></tr>
+<tr><td class="q">How is it connected to IPOS?</td><td>It is the first of three machines. A feeds B (portfolio actions). C (research alerts) also feeds B. You place the orders by hand. See diagram 3.</td></tr>
+<tr><td class="q">What is valuable?</td><td>The scoring and regime pipeline. It is small (about 1,700 lines), deterministic, and I could reproduce its scores, its budget and its regime from raw data.</td></tr>
+<tr><td class="q">What is already output?</td><td>Twelve weekly snapshot folders. The latest is <code>2026-12-04</code>, written 2026-12-05 09:54 with 5 files, plus <code>latest.html</code>. See the file list at the end.</td></tr>
+<tr><td class="q">Too much ceremony?</td><td>Yes around it, no inside it. The root has 18 handover files and a <code>06_</code> folder with 19 files, about 8,500 lines for all of IPOS, against about 1,700 lines of code for Machine A. The one defect that matters was not caught by any of it.</td></tr>
+<tr><td class="q">Is the value verified, or invented by AI logic?</td><td>No LLM touches the numbers. The arithmetic and the regime are verified by hand. 13 of 22 inputs are verified, 9 are fake. The weights and the 0.5 scaler were never signed off by you. An AI auditor wrote "VICTORY CONFIRMED" on 2026-09-28 while the 9 fakes were already in. See diagram 8.</td></tr>
+</table>
+
+<h2>1. What one Friday run does</h2>
+<p class="cap">Eight steps from question to report. Red marks where the trouble starts.</p>
+<svg viewBox="0 0 760 240" role="img"><title>Weekly flow of Machine A</title><desc>Eight steps from asking 22 questions to writing the report</desc>
+<rect class="bx" x="20" y="24" width="160" height="64" rx="8"/><text class="th" x="100" y="48" text-anchor="middle">1 Ask 22 questions</text><text class="ts" x="100" y="68" text-anchor="middle">configs/registry.yaml</text>
+<rect class="bad" x="210" y="24" width="160" height="64" rx="8"/><text class="th" x="290" y="48" text-anchor="middle">2 Download answers</text><text class="ts" x="290" y="68" text-anchor="middle">9 of 22 end up fake</text>
+<rect class="bx" x="400" y="24" width="160" height="64" rx="8"/><text class="th" x="480" y="48" text-anchor="middle">3 Score each 0-100</text><text class="ts" x="480" y="68" text-anchor="middle">vs its own history</text>
+<rect class="bx" x="590" y="24" width="160" height="64" rx="8"/><text class="th" x="670" y="48" text-anchor="middle">4 Make 8 modules</text><text class="ts" x="670" y="68" text-anchor="middle">weighted averages</text>
+<line class="arr" x1="180" y1="56" x2="208" y2="56"/><line class="arr" x1="370" y1="56" x2="398" y2="56"/><line class="arr" x1="560" y1="56" x2="588" y2="56"/>
+<path class="arr" d="M670 88 V119 H100 V148"/>
+<rect class="bx" x="20" y="150" width="160" height="64" rx="8"/><text class="th" x="100" y="174" text-anchor="middle">5 Blend: base 53.8</text><text class="ts" x="100" y="194" text-anchor="middle">mean of 8 modules</text>
+<rect class="bx" x="210" y="150" width="160" height="64" rx="8"/><text class="th" x="290" y="174" text-anchor="middle">6 Regime: CHOPPY</text><text class="ts" x="290" y="194" text-anchor="middle">scaler x 0.5</text>
+<rect class="info" x="400" y="150" width="160" height="64" rx="8"/><text class="th" x="480" y="174" text-anchor="middle">7 Risk budget 26.9</text><text class="ts" x="480" y="194" text-anchor="middle">out of 100</text>
+<rect class="bx" x="590" y="150" width="160" height="64" rx="8"/><text class="th" x="670" y="174" text-anchor="middle">8 Write the report</text><text class="ts" x="670" y="194" text-anchor="middle">html, md, json</text>
+<line class="arr" x1="180" y1="182" x2="208" y2="182"/><line class="arr" x1="370" y1="182" x2="398" y2="182"/><line class="arr" x1="560" y1="182" x2="588" y2="182"/>
+</svg>
+<p>Code: <a href="../../ipos/run.py"><code>ipos/run.py</code></a> runs the steps in order. Step 6 uses only S&amp;P 500 weekly closes.</p>
+
+<h2>2. What goes in, what comes out</h2>
+<svg viewBox="0 0 760 250" role="img"><title>Inputs and outputs of Machine A</title><desc>Three inputs on the left, Machine A in the middle, three outputs on the right</desc>
+<text class="th" x="20" y="18">In</text><text class="th" x="510" y="18">Out</text>
+<rect class="bx" x="20" y="30" width="230" height="48" rx="8"/><text class="th" x="36" y="50">22 market series</text><text class="ts" x="36" y="68">FRED, Yahoo, US Treasury</text>
+<rect class="warn" x="20" y="98" width="230" height="48" rx="8"/><text class="th" x="36" y="118">FRED key</text><text class="ts" x="36" y="136">free, you set it, unset when checked</text>
+<rect class="bad" x="20" y="166" width="230" height="48" rx="8"/><text class="th" x="36" y="186">Last run's archive</text><text class="ts" x="36" y="204">replayed on failure, holds the 9 fakes</text>
+<line class="arr" x1="250" y1="54" x2="298" y2="54"/><line class="arr" x1="250" y1="122" x2="298" y2="122"/><line class="arr" x1="250" y1="190" x2="298" y2="190"/>
+<rect class="info" x="300" y="30" width="160" height="184" rx="10"/><text class="th" x="380" y="112" text-anchor="middle">Machine A</text><text class="ts" x="380" y="132" text-anchor="middle">every Friday</text><text class="ts" x="380" y="150" text-anchor="middle">plain code, no LLM</text>
+<line class="arr" x1="460" y1="54" x2="508" y2="54"/><line class="arr" x1="460" y1="122" x2="508" y2="122"/><line class="arr" x1="460" y1="190" x2="508" y2="190"/>
+<rect class="ok" x="510" y="30" width="230" height="48" rx="8"/><text class="th" x="526" y="50">Risk budget + regime</text><text class="ts" x="526" y="68">26.9 and CHOPPY on 12-04</text>
+<rect class="ok" x="510" y="98" width="230" height="48" rx="8"/><text class="th" x="526" y="118">8 stance tilts + confidence</text><text class="ts" x="526" y="136">equity +0.42, duration -0.44 ...</text>
+<rect class="ok" x="510" y="166" width="230" height="48" rx="8"/><text class="th" x="526" y="186">snapshot + report files</text><text class="ts" x="526" y="204">for you and for Machine B</text>
+</svg>
+
+<h2>3. Where Machine A sits in IPOS</h2>
+<svg viewBox="0 0 760 270" role="img"><title>Machine A in the IPOS system</title><desc>Machine A and C feed Machine B, which produces order tickets for the operator</desc>
+<rect class="info" x="20" y="30" width="190" height="72" rx="8"/><text class="th" x="115" y="58" text-anchor="middle">Machine A</text><text class="ts" x="115" y="78" text-anchor="middle">market data to budget</text>
+<rect class="bx" x="285" y="30" width="190" height="72" rx="8"/><text class="th" x="380" y="58" text-anchor="middle">Machine B</text><text class="ts" x="380" y="78" text-anchor="middle">portfolio actions</text>
+<rect class="bx" x="550" y="30" width="190" height="72" rx="8"/><text class="th" x="645" y="58" text-anchor="middle">You</text><text class="ts" x="645" y="78" text-anchor="middle">place orders by hand</text>
+<rect class="bx" x="285" y="170" width="190" height="72" rx="8"/><text class="th" x="380" y="198" text-anchor="middle">Machine C</text><text class="ts" x="380" y="218" text-anchor="middle">research alerts</text>
+<line class="arr" x1="210" y1="66" x2="283" y2="66"/><text class="ts" x="247" y="56" text-anchor="middle">budget</text>
+<line class="arr" x1="475" y1="66" x2="548" y2="66"/><text class="ts" x="512" y="56" text-anchor="middle">tickets</text>
+<line class="arr" x1="380" y1="170" x2="380" y2="104"/><text class="ts" x="392" y="142">watch register</text>
+<text class="ts" x="20" y="130">A also writes the weekly report that you read.</text>
+<text class="ts" x="20" y="148">A receives nothing from B or C.</text>
+</svg>
+<p>Only A is in scope here. B and C have their own handovers: <a href="../../HANDOVER_VERIFY_B_PORTFOLIO_ACTIONS_2026-12-07.md">B</a>, <a href="../../HANDOVER_VERIFY_C_RESEARCH_ALERTS_2026-12-07.md">C</a>.</p>
+
+<h2>4. The 22 inputs: which are real</h2>
+<p class="cap">Each module counts for 12.5% of the budget. Green is live and verified or fresh. Red is a frozen July placeholder.</p>
+<svg viewBox="0 0 760 430" role="img"><title>The 22 inputs by module</title><desc>Eight module cards, each listing its series as live or frozen</desc>
+<g>
+<rect class="ok" x="20" y="20" width="170" height="150" rx="8"/><text class="th" x="32" y="40">GrowthRisk</text><text class="ts" x="32" y="56">12.5% of budget</text>
+<rect class="bx" x="30" y="66" width="150" height="22" rx="4"/><text class="ts" x="38" y="78" dominant-baseline="central">T10Y2Y live</text>
+<rect class="bx" x="30" y="94" width="150" height="22" rx="4"/><text class="ts" x="38" y="106" dominant-baseline="central">T10Y3M live</text>
+</g>
+<g>
+<rect class="warn" x="210" y="20" width="170" height="150" rx="8"/><text class="th" x="222" y="40">RatesLiquidity</text><text class="ts" x="222" y="56">12.5%, 60% fake</text>
+<rect class="bx" x="220" y="66" width="150" height="22" rx="4"/><text class="ts" x="228" y="78" dominant-baseline="central">DGS10 live</text>
+<rect class="bad" x="220" y="94" width="150" height="22" rx="4"/><text class="ts" x="228" y="106" dominant-baseline="central">NFCI frozen</text>
+<rect class="bad" x="220" y="122" width="150" height="22" rx="4"/><text class="ts" x="228" y="134" dominant-baseline="central">DFF frozen</text>
+</g>
+<g>
+<rect class="warn" x="400" y="20" width="170" height="150" rx="8"/><text class="th" x="412" y="40">FX</text><text class="ts" x="412" y="56">12.5%, 50% fake</text>
+<rect class="bad" x="410" y="66" width="150" height="22" rx="4"/><text class="ts" x="418" y="78" dominant-baseline="central">DTWEXBGS frozen</text>
+<rect class="bx" x="410" y="94" width="150" height="22" rx="4"/><text class="ts" x="418" y="106" dominant-baseline="central">EURUSD live</text>
+</g>
+<g>
+<rect class="bad" x="590" y="20" width="150" height="150" rx="8"/><text class="th" x="602" y="40">Credit</text><text class="ts" x="602" y="56">12.5%, 100% fake</text>
+<rect class="bad" x="600" y="66" width="130" height="22" rx="4"/><text class="ts" x="608" y="78" dominant-baseline="central">HY_OAS frozen</text>
+<rect class="bad" x="600" y="94" width="130" height="22" rx="4"/><text class="ts" x="608" y="106" dominant-baseline="central">IG_OAS frozen</text>
+</g>
+<g>
+<rect class="ok" x="20" y="200" width="170" height="180" rx="8"/><text class="th" x="32" y="220">EquityRisk</text><text class="ts" x="32" y="236">12.5% of budget</text>
+<rect class="bx" x="30" y="246" width="150" height="22" rx="4"/><text class="ts" x="38" y="258" dominant-baseline="central">VIXCLS live</text>
+<rect class="bx" x="30" y="274" width="150" height="22" rx="4"/><text class="ts" x="38" y="286" dominant-baseline="central">SPX live</text>
+<rect class="bx" x="30" y="302" width="150" height="22" rx="4"/><text class="ts" x="38" y="314" dominant-baseline="central">NDX, RUT live</text>
+<rect class="bx" x="30" y="330" width="150" height="22" rx="4"/><text class="ts" x="38" y="342" dominant-baseline="central">DAX live</text>
+</g>
+<g>
+<rect class="bad" x="210" y="200" width="170" height="180" rx="8"/><text class="th" x="222" y="220">Liquidity</text><text class="ts" x="222" y="236">12.5%, 100% fake</text>
+<rect class="bad" x="220" y="246" width="150" height="22" rx="4"/><text class="ts" x="228" y="258" dominant-baseline="central">WALCL frozen</text>
+<rect class="bad" x="220" y="274" width="150" height="22" rx="4"/><text class="ts" x="228" y="286" dominant-baseline="central">WRESBAL frozen</text>
+</g>
+<g>
+<rect class="bad" x="400" y="200" width="170" height="180" rx="8"/><text class="th" x="412" y="220">Fundamentals</text><text class="ts" x="412" y="236">12.5%, 100% fake</text>
+<rect class="bad" x="410" y="246" width="150" height="22" rx="4"/><text class="ts" x="418" y="258" dominant-baseline="central">UMCSENT frozen</text>
+<rect class="bad" x="410" y="274" width="150" height="22" rx="4"/><text class="ts" x="418" y="286" dominant-baseline="central">ICSA frozen</text>
+</g>
+<g>
+<rect class="ok" x="590" y="200" width="150" height="180" rx="8"/><text class="th" x="602" y="220">Commodities</text><text class="ts" x="602" y="236">12.5% of budget</text>
+<rect class="bx" x="600" y="246" width="130" height="22" rx="4"/><text class="ts" x="608" y="258" dominant-baseline="central">WTI live</text>
+<rect class="bx" x="600" y="274" width="130" height="22" rx="4"/><text class="ts" x="608" y="286" dominant-baseline="central">GOLD live</text>
+<rect class="bx" x="600" y="302" width="130" height="22" rx="4"/><text class="ts" x="608" y="314" dominant-baseline="central">COPPER live</text>
+</g>
+<text class="ts" x="20" y="410">US10Y_STOOQ (live) is the 22nd series. It has zero weight: a cross-check of DGS10.</text>
+</svg>
+
+<h2>5. How a fake value gets in</h2>
+<p class="cap">The left column is what happened for the 9 series. The right column says why nothing stopped it.</p>
+<svg viewBox="0 0 760 550" role="img"><title>How a frozen placeholder is served as a real value</title><desc>A FRED pull fails, the system replays an old archive of placeholders, re-stamps it, scores it at full weight and reports OK</desc>
+<rect class="bx" x="40" y="20" width="250" height="44" rx="8"/><text class="th" x="165" y="42" text-anchor="middle" dominant-baseline="central">Ask FRED for the series</text>
+<line class="arr" x1="165" y1="64" x2="165" y2="92"/>
+<rect class="bx" x="40" y="94" width="250" height="44" rx="8"/><text class="th" x="165" y="116" text-anchor="middle" dominant-baseline="central">Key set, or other source?</text>
+<line class="arr" x1="290" y1="116" x2="458" y2="116"/><text class="ts" x="374" y="106" text-anchor="middle">yes</text>
+<rect class="ok" x="460" y="94" width="250" height="44" rx="8"/><text class="th" x="585" y="116" text-anchor="middle" dominant-baseline="central">Real value, scored</text>
+<line class="arr" x1="165" y1="138" x2="165" y2="166"/><text class="ts" x="177" y="156">no</text>
+<rect class="warn" x="40" y="168" width="250" height="44" rx="8"/><text class="th" x="165" y="190" text-anchor="middle" dominant-baseline="central">Neither: replay old archive</text>
+<rect class="bx" x="460" y="168" width="250" height="44" rx="8"/><text class="th" x="475" y="183" dominant-baseline="central">Safety net skipped</text><text class="ts" x="475" y="200" dominant-baseline="central">rows above 0, so not "missing"</text>
+<line class="ld" x1="290" y1="190" x2="458" y2="190"/>
+<line class="arr" x1="165" y1="212" x2="165" y2="240"/>
+<rect class="bad" x="40" y="242" width="250" height="44" rx="8"/><text class="th" x="165" y="264" text-anchor="middle" dominant-baseline="central">Archive holds July fakes</text>
+<line class="arr" x1="165" y1="286" x2="165" y2="314"/>
+<rect class="bad" x="40" y="316" width="250" height="44" rx="8"/><text class="th" x="165" y="338" text-anchor="middle" dominant-baseline="central">Re-stamped as this Friday</text>
+<line class="arr" x1="165" y1="360" x2="165" y2="388"/>
+<rect class="bad" x="40" y="390" width="250" height="44" rx="8"/><text class="th" x="165" y="412" text-anchor="middle" dominant-baseline="central">Scored at full weight</text>
+<rect class="bx" x="460" y="390" width="250" height="44" rx="8"/><text class="th" x="475" y="405" dominant-baseline="central">Only confidence drops</text><text class="ts" x="475" y="422" dominant-baseline="central">to about 52; the score stays</text>
+<line class="ld" x1="290" y1="412" x2="458" y2="412"/>
+<line class="arr" x1="165" y1="434" x2="165" y2="462"/>
+<rect class="warn" x="40" y="464" width="250" height="44" rx="8"/><text class="th" x="165" y="478" text-anchor="middle" dominant-baseline="central">Status file says OK</text><text class="ts" x="165" y="496" text-anchor="middle" dominant-baseline="central">while the log says DEGRADED</text>
+</svg>
+<p>Evidence: <a href="findings.md#evidence-ledger">E1 to E4</a>. Code: <a href="../../ipos/etl/base.py"><code>base.py</code></a> lines 130 to 139, <a href="../../ipos/etl/pull.py"><code>pull.py</code></a> line 198, <a href="../../ipos/run.py"><code>run.py</code></a> line 102, <a href="../../scripts/run_pipeline_automated.ps1"><code>run_pipeline_automated.ps1</code></a> line 169. The 9 series are the ones with no keyless backup source.</p>
+
+<h2>6. How much of the budget is fake</h2>
+<p class="cap">Each block is one module, 12.5% of the budget. The red part rests on frozen data. Total: 4.1 of 8 blocks, 51%.</p>
+<svg viewBox="0 0 760 190" role="img"><title>Share of each module that rests on fake inputs</title><desc>Eight blocks, three fully fake, two partly fake, three fully real</desc>
+<g>
+<rect class="ok" x="60" y="20" width="76" height="90" rx="4"/><text class="ts" x="98" y="65" text-anchor="middle">0%</text><text class="ts" x="98" y="130" text-anchor="middle">Commod.</text>
+<rect class="ok" x="140" y="20" width="76" height="90" rx="4"/><text class="ts" x="178" y="65" text-anchor="middle">0%</text><text class="ts" x="178" y="130" text-anchor="middle">Equity</text>
+<rect class="ok" x="220" y="20" width="76" height="90" rx="4"/><text class="ts" x="258" y="65" text-anchor="middle">0%</text><text class="ts" x="258" y="130" text-anchor="middle">Growth</text>
+<rect class="ok" x="300" y="20" width="76" height="90" rx="4"/><rect class="bad" x="300" y="65" width="76" height="45" rx="0"/><text class="ts" x="338" y="90" text-anchor="middle">50%</text><text class="ts" x="338" y="130" text-anchor="middle">FX</text>
+<rect class="ok" x="380" y="20" width="76" height="90" rx="4"/><rect class="bad" x="380" y="56" width="76" height="54" rx="0"/><text class="ts" x="418" y="86" text-anchor="middle">60%</text><text class="ts" x="418" y="130" text-anchor="middle">Rates</text>
+<rect class="bad" x="460" y="20" width="76" height="90" rx="4"/><text class="ts" x="498" y="65" text-anchor="middle">100%</text><text class="ts" x="498" y="130" text-anchor="middle">Credit</text>
+<rect class="bad" x="540" y="20" width="76" height="90" rx="4"/><text class="ts" x="578" y="65" text-anchor="middle">100%</text><text class="ts" x="578" y="130" text-anchor="middle">Liquidity</text>
+<rect class="bad" x="620" y="20" width="76" height="90" rx="4"/><text class="ts" x="658" y="65" text-anchor="middle">100%</text><text class="ts" x="658" y="130" text-anchor="middle">Fundam.</text>
+</g>
+<text class="th" x="60" y="166">(3 + 0.5 + 0.6) / 8 = 51% of the base budget's weight</text>
+</svg>
+
+<h2>7. What changes with real data</h2>
+<p class="cap">Module scores as reported (gray) against the same modules scored from real FRED data (blue). Scratch calculation, same method as the code.</p>
+<svg viewBox="0 0 760 360" role="img"><title>Module scores reported versus with real data</title><desc>Paired bars for five modules and the headline risk budget</desc>
+<style>.g{fill:var(--line)}.r{fill:var(--info)}</style>
+<text class="ts" x="150" y="14">0</text><text class="ts" x="545" y="14">100</text>
+<line class="ld" x1="150" y1="20" x2="150" y2="300"/><line class="ld" x1="550" y1="20" x2="550" y2="300"/>
+<text class="th" x="20" y="52">Credit</text><rect class="g" x="150" y="30" width="190" height="16"/><text class="ts" x="346" y="39" dominant-baseline="central">47.4</text><rect class="r" x="150" y="50" width="64" height="16"/><text class="ts" x="220" y="59" dominant-baseline="central">16.0</text>
+<text class="th" x="20" y="102">Liquidity</text><rect class="g" x="150" y="80" width="260" height="16"/><text class="ts" x="416" y="89" dominant-baseline="central">64.9</text><rect class="r" x="150" y="100" width="175" height="16"/><text class="ts" x="331" y="109" dominant-baseline="central">43.7</text>
+<text class="th" x="20" y="152">FX</text><rect class="g" x="150" y="130" width="164" height="16"/><text class="ts" x="320" y="139" dominant-baseline="central">41.0</text><rect class="r" x="150" y="150" width="140" height="16"/><text class="ts" x="296" y="159" dominant-baseline="central">34.9</text>
+<text class="th" x="20" y="202">Rates</text><rect class="g" x="150" y="180" width="112" height="16"/><text class="ts" x="268" y="189" dominant-baseline="central">28.0</text><rect class="r" x="150" y="200" width="98" height="16"/><text class="ts" x="254" y="209" dominant-baseline="central">24.4</text>
+<text class="th" x="20" y="252">Fundamentals</text><rect class="g" x="150" y="230" width="198" height="16"/><text class="ts" x="354" y="239" dominant-baseline="central">49.4</text><rect class="r" x="150" y="250" width="218" height="16"/><text class="ts" x="374" y="259" dominant-baseline="central">54.5</text>
+<line class="ld" x1="20" y1="282" x2="740" y2="282"/>
+<text class="th" x="20" y="312">Risk budget</text><rect class="g" x="150" y="296" width="108" height="14"/><text class="ts" x="264" y="303" dominant-baseline="central">26.9 reported</text><rect class="r" x="150" y="314" width="94" height="14"/><text class="ts" x="250" y="321" dominant-baseline="central">23.4 with real data</text>
+<rect class="g" x="590" y="110" width="12" height="12"/><text class="ts" x="608" y="117" dominant-baseline="central">reported</text><rect class="r" x="590" y="132" width="12" height="12"/><text class="ts" x="608" y="139" dominant-baseline="central">real FRED data</text>
+</svg>
+<table>
+<tr><th>Module</th><th>Tilt reported</th><th>Tilt with real data</th></tr>
+<tr><td>Credit</td><td>-0.05</td><td>-0.68</td></tr>
+<tr><td>Liquidity</td><td>+0.30</td><td>-0.13</td></tr>
+<tr><td>Fundamentals</td><td>-0.01</td><td>+0.09</td></tr>
+<tr><td>FX</td><td>-0.18</td><td>-0.30</td></tr>
+<tr><td>RatesLiquidity</td><td>-0.44</td><td>-0.51</td></tr>
+</table>
+<p>The headline moves only 3.6 points because the errors partly cancel. That is luck, not robustness. The tilts feed Machine B, and they move far more. Method and limits: <a href="findings.md#sensitivity-of-the-2026-12-04-numbers-e8">findings.md</a>.</p>
+
+<h2>8. What is verified, what is not</h2>
+<svg viewBox="0 0 760 470" role="img"><title>Verification status by layer</title><desc>Nine layers of Machine A, each marked verified, fake, not reviewed or not checked</desc>
+<rect class="ok" x="20" y="10" width="110" height="34" rx="17"/><text class="th" x="75" y="27" text-anchor="middle" dominant-baseline="central">Verified</text><text class="th" x="150" y="20" dominant-baseline="central">Arithmetic</text><text class="ts" x="150" y="38" dominant-baseline="central">3 scores and the budget 26.92 redone by hand, exact match</text>
+<rect class="ok" x="20" y="60" width="110" height="34" rx="17"/><text class="th" x="75" y="77" text-anchor="middle" dominant-baseline="central">Verified</text><text class="th" x="150" y="70" dominant-baseline="central">Regime label</text><text class="ts" x="150" y="88" dominant-baseline="central">efficiency ratio 0.1912 reproduced from 16 S&amp;P closes</text>
+<rect class="ok" x="20" y="110" width="110" height="34" rx="17"/><text class="th" x="75" y="127" text-anchor="middle" dominant-baseline="central">Verified</text><text class="th" x="150" y="120" dominant-baseline="central">13 of 22 inputs</text><text class="ts" x="150" y="138" dominant-baseline="central">DGS10 and S&amp;P 500 match FRED and Yahoo</text>
+<rect class="ok" x="20" y="160" width="110" height="34" rx="17"/><text class="th" x="75" y="177" text-anchor="middle" dominant-baseline="central">None</text><text class="th" x="150" y="170" dominant-baseline="central">LLM in the numbers</text><text class="ts" x="150" y="188" dominant-baseline="central">narration runs after the snapshot is built</text>
+<rect class="bad" x="20" y="210" width="110" height="34" rx="17"/><text class="th" x="75" y="227" text-anchor="middle" dominant-baseline="central">Fake</text><text class="th" x="150" y="220" dominant-baseline="central">9 of 22 inputs</text><text class="ts" x="150" y="238" dominant-baseline="central">frozen at 2026-07-17, 51% of the weight</text>
+<rect class="bad" x="20" y="260" width="110" height="34" rx="17"/><text class="th" x="75" y="277" text-anchor="middle" dominant-baseline="central">Misleading</text><text class="th" x="150" y="270" dominant-baseline="central">Status file</text><text class="ts" x="150" y="288" dominant-baseline="central">says OK while the run is DEGRADED</text>
+<rect class="warn" x="20" y="310" width="110" height="34" rx="17"/><text class="th" x="75" y="327" text-anchor="middle" dominant-baseline="central">Not reviewed</text><text class="th" x="150" y="320" dominant-baseline="central">Weights and scaler</text><text class="ts" x="150" y="338" dominant-baseline="central">equal 12.5% and 0.5 are Phase 1 defaults, not your choice</text>
+<rect class="warn" x="20" y="360" width="110" height="34" rx="17"/><text class="th" x="75" y="377" text-anchor="middle" dominant-baseline="central">Not checked</text><text class="th" x="150" y="370" dominant-baseline="central">Does the dial predict anything</text><text class="ts" x="150" y="388" dominant-baseline="central">a backtest engine exists, not run in this check</text>
+<rect class="warn" x="20" y="410" width="110" height="34" rx="17"/><text class="th" x="75" y="427" text-anchor="middle" dominant-baseline="central">Not run</text><text class="th" x="150" y="420" dominant-baseline="central">Test suite today</text><text class="ts" x="150" y="438" dominant-baseline="central">271 passed on 2026-09-28, reported by an AI auditor</text>
+</svg>
+
+<h2>9. Paperwork against product</h2>
+<p class="cap">Lines of text and code. The document counts cover all of IPOS, the code count covers Machine A only, so the gap is overstated.</p>
+<svg viewBox="0 0 760 200" role="img"><title>Lines of documents versus Machine A code</title><desc>Bar chart of three line counts</desc>
+<style>.b1{fill:var(--info-bg);stroke:var(--info)}.b2{fill:var(--warn-bg);stroke:var(--warn)}</style>
+<text class="th" x="20" y="36">Machine A code</text><rect class="b1" x="230" y="20" width="199" height="26"/><text class="ts" x="436" y="33" dominant-baseline="central">1,707 lines in 10 files</text>
+<text class="th" x="20" y="86">Handovers and packets</text><rect class="b2" x="230" y="70" width="500" height="26"/><text class="ts" x="236" y="83" dominant-baseline="central">4,293 lines: 18 handovers, state, 7 packets</text>
+<text class="th" x="20" y="136">Folder 06 alignment</text><rect class="b2" x="230" y="120" width="491" height="26"/><text class="ts" x="236" y="133" dominant-baseline="central">4,217 lines in 19 files</text>
+<text class="ts" x="20" y="180">32 of the 58 commit subjects since 2026-09-01 mention docs, handover, orchestration or plan.</text>
+</svg>
+
+<h2>10. What you see on the page, annotated</h2>
+<p class="cap">A sketch of the top of <code>report.md</code> for 2026-12-04.</p>
+<svg viewBox="0 0 760 310" role="img"><title>Annotated sketch of the weekly report</title><desc>The report's top lines with a note on what is real and what is not</desc>
+<rect class="bx" x="20" y="10" width="400" height="290" rx="8"/>
+<text class="th" x="36" y="36">IPOS Weekly Report 2026-12-04</text>
+<line class="ld" x1="36" y1="48" x2="404" y2="48"/>
+<text x="36" y="76">Risk budget 26.9 / 100</text><text class="ts" x="36" y="94">base 53.8 x regime scaler 0.5</text>
+<text x="36" y="132">Confidence 69.1 / 100</text>
+<text x="36" y="170">Regime: CHOPPY</text>
+<text x="36" y="208">Degraded run: 9 stale, 0 missing</text>
+<text x="36" y="246">Credit 47.4 | Liquidity 64.9 | FX 41.0</text><text class="ts" x="36" y="264">module table and stance tilts below</text>
+<line class="ld" x1="420" y1="80" x2="448" y2="80"/><rect class="warn" x="450" y="56" width="290" height="50" rx="6"/><text class="th" x="460" y="74">Real arithmetic, shaky input</text><text class="ts" x="460" y="92">51% of the weight is fake data</text>
+<line class="ld" x1="420" y1="128" x2="448" y2="128"/><rect class="bx" x="450" y="112" width="290" height="50" rx="6"/><text class="th" x="460" y="130">Data quality and stability</text><text class="ts" x="460" y="148">stale data lowers it, nothing more</text>
+<line class="ld" x1="420" y1="166" x2="448" y2="166"/><rect class="ok" x="450" y="168" width="290" height="50" rx="6"/><text class="th" x="460" y="186">Verified</text><text class="ts" x="460" y="204">from real S&amp;P 500 weekly closes</text>
+<line class="ld" x1="420" y1="204" x2="448" y2="204"/><rect class="bad" x="450" y="224" width="290" height="50" rx="6"/><text class="th" x="460" y="242">The only hint of the problem</text><text class="ts" x="460" y="260">no word "placeholder", no share</text>
+<path class="ld" d="M420 242 H436 V250 H448"/>
+</svg>
+
+<h2>11. Your decision</h2>
+<p class="cap">I changed nothing. Each option is yours. These are my notes on what each does.</p>
+<svg viewBox="0 0 760 230" role="img"><title>Options for the 9 fake inputs</title><desc>Three options: set the key, make the code fail loudly, or accept</desc>
+<rect class="bad" x="230" y="10" width="300" height="44" rx="8"/><text class="th" x="380" y="32" text-anchor="middle" dominant-baseline="central">9 inputs fake, 51% of the weight</text>
+<path class="arr" d="M380 54 V76 H125 V96"/><path class="arr" d="M380 54 V96"/><path class="arr" d="M380 54 V76 H635 V96"/>
+<rect class="ok" x="20" y="98" width="210" height="110" rx="8"/><text class="th" x="32" y="120">a  You set the FRED key</text><text class="ts" x="32" y="142">free, minutes of work</text><text class="ts" x="32" y="160">no code change</text><text class="ts" x="32" y="178">then re-run: 9 become real</text>
+<rect class="info" x="275" y="98" width="210" height="110" rx="8"/><text class="th" x="287" y="120">b  Fail loudly in code</text><text class="ts" x="287" y="142">stop replaying fakes</text><text class="ts" x="287" y="160">status says DEGRADED</text><text class="ts" x="287" y="178">makes it visible, not real</text>
+<rect class="warn" x="530" y="98" width="210" height="110" rx="8"/><text class="th" x="542" y="120">c  Accept as is</text><text class="ts" x="542" y="142">51% weight stays fake</text><text class="ts" x="542" y="160">budget off by about 3.6</text><text class="ts" x="542" y="178">tilts off by more</text>
+</svg>
+<p>My recommendation: a, then b. A makes the data real, b stops this from happening silently again. Questions for you are in <a href="findings.md#open-questions">findings.md</a> (QA-A1 to QA-A5). I never touch the key.</p>
+
+<h2>Files that matter</h2>
+<p>Specification, in the Lila format (head index, rules with priorities, current truth only):</p>
+<ul class="files">
+<li><a href="spec.md">docs/machine-a/spec.md</a>: the target behaviour</li>
+<li><a href="findings.md">docs/machine-a/findings.md</a>: evidence, open questions, ceremony numbers</li>
+<li><a href="../../HANDOVER_VERIFY_A_MARKET_MACHINE_2026-12-07.md">HANDOVER_VERIFY_A_MARKET_MACHINE_2026-12-07.md</a>: the original handover this replaces as a starting point</li>
+</ul>
+<p>Code and config, in run order:</p>
+<ul class="files">
+<li><a href="../../ipos/run.py">ipos/run.py</a>, <a href="../../ipos/cli.py">ipos/cli.py</a>: entry point and exit codes</li>
+<li><a href="../../configs/registry.yaml">configs/registry.yaml</a>: the 22 questions and their sources</li>
+<li><a href="../../ipos/etl/pull.py">ipos/etl/pull.py</a>, <a href="../../ipos/etl/base.py">ipos/etl/base.py</a>, <a href="../../ipos/etl/fred.py">ipos/etl/fred.py</a>, <a href="../../ipos/etl/fixtures.py">ipos/etl/fixtures.py</a>: pull, fallback, replay, synthetic data</li>
+<li><a href="../../ipos/transforms/run.py">ipos/transforms/run.py</a>, <a href="../../ipos/transforms/scoring.py">ipos/transforms/scoring.py</a>, <a href="../../configs/scoring_defaults.yaml">configs/scoring_defaults.yaml</a>: scoring</li>
+<li><a href="../../ipos/aggregate/modules.py">ipos/aggregate/modules.py</a>, <a href="../../configs/weights.yaml">configs/weights.yaml</a>, <a href="../../configs/modules.yaml">configs/modules.yaml</a>: modules and the budget</li>
+<li><a href="../../ipos/aggregate/regime.py">ipos/aggregate/regime.py</a>: regime label and scaler</li>
+<li><a href="../../scripts/run_pipeline_automated.ps1">scripts/run_pipeline_automated.ps1</a>, <a href="../../scripts/register_scheduler.ps1">scripts/register_scheduler.ps1</a>: scheduler and status file</li>
+<li><a href="../../scripts/purge_synthetic.py">scripts/purge_synthetic.py</a>: the earlier fix for this bug class</li>
+</ul>
+<p>Real outputs of the 2026-12-04 run:</p>
+<ul class="files">
+<li><a href="../../data/exports/snapshots/2026-12-04/report.md">report.md</a>, <a href="../../data/exports/snapshots/2026-12-04/report.html">report.html</a>, <a href="../../data/exports/snapshots/2026-12-04/snapshot.json">snapshot.json</a>, <a href="../../data/exports/snapshots/2026-12-04/prompt_bundle.md">prompt_bundle.md</a></li>
+<li><a href="../../data/exports/latest.html">data/exports/latest.html</a>, <a href="../../data/exports/automation_status.json">data/exports/automation_status.json</a>, <a href="../../logs/scheduled/run_2026-12-05.log">logs/scheduled/run_2026-12-05.log</a></li>
+</ul>
+<p>Older plans and project context:</p>
+<ul class="files">
+<li><a href="../../05_blueprint/00_MASTER_PLAN.md">05_blueprint/00_MASTER_PLAN.md</a>, <a href="../../05_blueprint/meso/C2_ingestion_connectors.md">C2</a>, <a href="../../05_blueprint/meso/C3_transform_scoring.md">C3</a>, <a href="../../05_blueprint/meso/C4_regime_aggregation.md">C4</a>, <a href="../../05_blueprint/meso/C8_automation_operations.md">C8</a></li>
+<li><a href="../../06_modular_pipeline_alignment/00_INDEX.md">06_modular_pipeline_alignment/00_INDEX.md</a>, <a href="../../PROJECT_STATE.md">PROJECT_STATE.md</a>, <a href="../../HANDOVER_PIPELINE_VERIFICATION_CONTINUATION_2026-12-07.md">HANDOVER_PIPELINE_VERIFICATION_CONTINUATION_2026-12-07.md</a></li>
+</ul>
+
+</main>
+</body>
+</html>

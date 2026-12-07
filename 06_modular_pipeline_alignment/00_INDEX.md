@@ -52,6 +52,7 @@ This project folder permanently aligns and harmonizes three foundational pillars
                                │  • Riskfolio-Lib 7.3.0 (Convex Risk Parity & HRP)        │
                                │  • Portfolio Performance (Ledger Activity Replay)        │
                                │  • Action Matrix & Buffered Staged Limit Orders (0.5%)   │
+                               │  • Automated Research Intake (WEB.DE IMAP Poller, 30m)   │
                                │  • Wealthfolio Desktop GUI (%APPDATA% - Manual CSV Sync) │
                                └────────────────────────────┬─────────────────────────────┘
                                                             │

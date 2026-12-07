@@ -5,7 +5,9 @@
 > It answers: What is this? Where are we? Which plan is active? What happens next? Where is everything?
 > **Hard rule:** update this file at the end of every working session (checklist at the bottom). It supersedes `For next chat.md` (old handover, kept for history).
 
-**Last updated:** 2026-09-28 · **Updated by:** Repository-Backed Orchestration Bootstrap · **Branch of record:** `main` (direct commits only — no long-lived work branches)
+**Last updated:** 2026-11-05 · **Updated by:** WEB.DE Email Research Intake Engine & 30m Scheduler Integration · **Branch of record:** `main` (direct commits only — no long-lived work branches)
+
+**BMAD verification checkpoint (2026-11-05):** Stage 1 and Stage 2 workflows validated by the operator; their data-freshness and accounting gaps remain open in `logs/BMAD_STAGE_01_2026-11-04.txt` and `logs/BMAD_STAGE_02_2026-11-05.json`. Stage 3 confirms active numeric scoring and module aggregation, but the weekly pipeline does not call the standalone 126-rule advisor. Its 44-step checklist contains 37 unconditional passes; an empty-input diagnostic passes 39 steps. Explicit mappings to canonical seminar rule/process IDs and empirical confidence calibration are not established. Existing scoring tests: 11 passed; golden snapshot test: 1 passed. Evidence: `logs/BMAD_STAGE_03_2026-11-05.json`. Stage 3 operator validation is pending; stages 4–8 remain unverified. No product implementation or OpenProject mutation performed.
 
 > **Active execution frontier:** read
 > [`HANDOVER_STAGE_IMPLEMENTATION.md`](HANDOVER_STAGE_IMPLEMENTATION.md) and [`06_modular_pipeline_alignment/00_INDEX.md`](06_modular_pipeline_alignment/00_INDEX.md).
@@ -42,21 +44,26 @@ A **local-first, weekly Investment Process OS** on Windows/WSL: ~60 free-source 
 | **A / E08 — Macro-to-Portfolio Decision Connection & Systematic Gating (`ipos/portfolio/decision.py`)** | ✅ **DONE (2026-09-26)** — WF-07 Stage 4 / US-06: Macro-to-Portfolio Decision Connection Engine. 6 sector clusters mapped (`configs/portfolio_mapping.yaml`), deterministic sector tilt multipliers bounded in [0.20, 1.80], active thesis-invalidation penalties (0.80x) integrated from `data/action_watch_register.json`, asymmetric rebalancing gating (Confidence Gate < 50% or UNCERTAIN regime converts additions to `HOLD (GATED)` while preserving `TRIM` and `SELL`), Riskfolio-Lib Hierarchical Risk Parity (`rp.HCPortfolio`) cluster allocations, and dual-format decision reporting rendered in `report.md` and `report.html`. Verified by independent adversarial proof verifier (PASS). |
 | **A / WF-07 Stage 6 — Staged Order Generation & Broker Order Tickets (`ipos/portfolio/order_staging.py`)** | ✅ **DONE (2026-09-27)** — Full WF-07 Stage 6 Operator Execution Gate. Deterministic broker routing (`configs/portfolio_mapping.yaml` for SMARTBROKER and ZERO), priority batching (Batch 1 capital releases TRIM/SELL execute before Batch 2 rebalance additions BUY), pure-numeric limit pricing with 0.5% buffers, estimated order considerations (€), GFD validity, regime stop attachment, gated isolation, and full snapshot & dual-format report rendering. Verified by independent adversarial proof verifier (PASS). |
 | **A / WF-07 Stages 1–3 — Automated Evidence Ingestion (`ipos/evidence/ingest.py`)** | ✅ **DONE (2026-09-27)** — WF-07 Stages 1–3 Automated Qualitative Evidence Ingestion. Inbox scanner (`data/inbox/research/` & `data/inbox/`), WhisperX transcript grounding verification down to word timestamps, prompt injection defensive sanitization/quarantining, 6-cluster canonical sector normalization, tamper-evident SHA-256 receipts (`.receipt.json`), and single-writer atomic register upserting (`data/action_watch_register.json`). Runs early in `ipos.run` weekly pipeline and CLI `ipos ingest-evidence`. Verified by independent adversarial proof verifier (PASS). |
-| **Research Intake Bootstrap — M04/M05/M07/M08/M09** | ⛔ **RI-01 STOPPED FOR BOUNDED OPERATOR INPUT (2026-09-28)** — Reality battery passed 5/5 and all five named media fixtures were recovered and identity-verified in place. The proposed bounded email destinations are `IPOS Research` (WEB.DE folder) and `IPOS/Research` (Gmail label). The authorized fixture paths contain no EML, PDF, or saved article samples and do not establish the operator's allowed email senders/domains, YouTube channels, or public sites, so `configs/research_sources.yaml` was not fabricated. RI-02 through RI-09 remain blocked. Next: complete RI-01 with one bounded source list and representative sample paths/URLs; no credentials. See `orchestration/work/RI-01.yaml`. |
+| **RI-01 & RI-04 — Automated WEB.DE Email Research Intake Engine** | ✅ **OPERATIONAL & SCHEDULED (2026-11-05)** — Native Python IMAP poller (`scripts/fetch_research_emails.py`) running headless via Windows Task Scheduler (`IPOS Research Email Poller`, repeats every 30 minutes, 24/7). Connects to `imap.web.de:993` (SSL), discovers approved Onvista Chartzeit research & analyst trading ideas, converts them to clean Markdown with structured YAML frontmatter in `data/inbox/research/`, extracts attachments & raw `.eml` evidence, and enforces strict zero-duplicate idempotency (`data/inbox/research/.ingested/email_receipts.json`). Formal source mandate codified in `configs/research_sources.yaml`. |
+| **Research Intake Bootstrap — M04/M05/M07/M08/M09** | 🟡 **RI-01 WEB.DE APPROVED & OPERATIONAL (2026-11-05)** — Reality battery passed 5/5. Operator approved WEB.DE Onvista Chartzeit source mandate (`configs/research_sources.yaml`) with verified positive fixtures. Operational poller active. Karakeep retired per ADR-003. Activepieces on architectural probation. Gmail and public feeds remain for subsequent stages. |
 | **RI-10 — Offline Fixture Acceptance** | 🟢 **RUNNABLE (2026-09-28)** — `ipos fixture-acceptance` replays the pinned transcripts, research PDF, Smartbroker activities and statement, ZERO portfolio, and 2026-09-25 macro snapshot in an isolated output tree. It proves grounding, reconciliation, idempotency, deterministic simulated-ACTION effects, and manual-only staged orders without modifying live state. Gmail, WEB.DE, Karakeep, and Activepieces activation remain separate from this offline packet. |
-| **RI-11 — Proven Source-to-Investment-Claim Toolchain Research** | 🔴 **HIGH PRIORITY / READY FOR RESEARCH (2026-09-30)** — Karakeep is marked **most likely not relevant** because custody, organization, and generic summaries do not establish investment-grade claim extraction or portfolio mapping. RI-11 must research current battle-proven external software, deterministic parsers, and OpenRouter-compatible skills under a zero-cost or very-cheap constraint. Existing IPOS extraction code and tests are not accepted as proof. No installation or implementation is authorized. See `orchestration/work/RI-11.yaml`. |
+| **RI-11 / ADR-003 — Karakeep Retirement & Lean Intake Handover** | ✅ **RATIFIED & CODIFIED (2026-11-03)** — Per ADR-003, Karakeep is formally retired from the IPOS pipeline (breaks tables, zero claims without manual JSON notes, 800MB RAM, lowest score in R3 MCDA). Replaced by zero-container on-demand stack: IBM Docling for PDFs, Trafilatura for web articles, and Obsidian Web Clipper, feeding existing deterministic quote grounding and SQLite FTS5. Handover codified in `HANDOVER_LEAN_RESEARCH_INTAKE_DOCLING.md`. Activepieces placed on architectural probation. |
+| **OpenProject IPOS Work Package Topology (Project ID: 16)** | ✅ **MAPPED & EXECUTED (2026-11-07)** — 10 enrolled work packages under Epic `[OP-WP#223]`. Created `[OP-WP#230]` (RI-12 FRED Ingestion), `[OP-WP#231]` (RI-13 Email Fetch), `[OP-WP#232]` (RI-14 Unified Cockpit UX), and `[OP-WP#233]` (RI-15 End-to-End Test Harness). Established relations #92–#97. Status of `[OP-WP#224]` set to In progress. Details in `HANDOVER_OPENPROJECT_IPOS_DEPENDENCY_MAPPING.md`. |
 
 
 ---
 
 ## 3. What happens next? (in order)
 
-1. **Phase 3 (Coverage & Hardening):**
+1. **Research Intake Breadth & Fixture Replay (Pending To-Do Tasks):**
+   - **Task A (Option 2 — YouTube Channels & Web Feeds):** Expand `configs/research_sources.yaml` with 3–5 approved macro YouTube channel URLs (automated WhisperX transcript ingestion) and financial RSS/article web feeds (Trafilatura/Docling lean scrapers).
+   - **Task B (Option 3 — Offline Acceptance Replay):** Run `uv run ipos fixture-acceptance` (RI-10) to verify end-to-end mathematical reproducibility across pinned broker statements, Riskfolio allocations, and macro regimes in an isolated test harness.
+2. **Phase 3 (Coverage & Hardening):**
    - Candidate audit from `configs/registry_120.yaml` to widen active `configs/registry.yaml` from 22 to 60 indicators.
    - Dual-sourcing enforcement per series health policy.
    - Pandera schemas per source family (FRED, OHLC, Scrapes).
    - Test harness expansion over the 60-indicator registry.
-2. **Phase 4 (Advanced Tooling & Subindices):**
+3. **Phase 4 (Advanced Tooling & Subindices):**
    - Wire native CFTC COT API and ISM subindex processing.
    - Streamlit explorer (optional extension).
    - In-sample backtest reporting overlay.
@@ -80,6 +87,9 @@ A **local-first, weekly Investment Process OS** on Windows/WSL: ~60 free-source 
 | Path | What it is |
 |---|---|
 | `HANDOVER.md` | **First read for a brand-new AI agent** — entry contract, rules of engagement |
+| `HANDOVER_CODEX_BMAD_ORCHESTRATION.md` | **Codex & BMAD Handover** — Grounded architecture inventory, Activepieces demystification, and operator facilitation guide |
+| `HANDOVER_LEAN_RESEARCH_INTAKE_DOCLING.md` | **Lean Research Intake Handover** — IBM Docling, Trafilatura, Obsidian Clipper, quote grounding, 0 MB idle RAM architecture |
+| `05_blueprint/decisions/ADR-003_RETIREMENT_OF_KARAKEEP_AND_EVALUATION_OF_ACTIVEPIECES.md` | **ADR-003** — Formal retirement of Karakeep and architectural probation of Activepieces |
 | `HANDOVER_INITIAL_PLAN_CONTROL.md` | **Initial Plan Control & Audit** — comprehensive cross-check of implementation vs initial master plan |
 | `HANDOVER_RESEARCH_INTAKE_BOOTSTRAP.md` | **Operator-facing intake handover** — reuses M04/M05/M07/M08/M09/M19, reconciles current architecture, names existing acceptance fixtures, and defines practitioner value and OpenProject placement |
 | `06_modular_pipeline_alignment/00_INDEX.md` | **Consolidated Pipeline & Cross-Stack Alignment** — definitive 3-world integration hub, network matrix, US-01..US-12 stories |
@@ -98,8 +108,8 @@ A **local-first, weekly Investment Process OS** on Windows/WSL: ~60 free-source 
 | `ipos/` | Implementation package: config, warehouse, etl, transforms, aggregate, export, report, ai, run, cli, backfill, golden |
 | `ipos/advisor/` | **Macro Rule Advisor Engine** (`rule_engine.py` — evaluates 126 rules & 44 process steps) |
 | `ipos/backtest/` | **Backtesting & Simulation Engine** (`engine.py` — regime accuracy & drawdown suppression) |
-| `configs/` | `registry.yaml` (golden-22), `registry_120.yaml` (120-indicator candidate), `modules.yaml`, `weights.yaml`, `scoring_defaults.yaml`, `contradictions.yaml`, `ai.yaml`, `glossary.yaml` |
-| `scripts/` | `qa_repo.py`, `build_explorer.py`, `register_scheduler.ps1` (Windows), `run_weekly_cron.sh` (Linux), `purge_synthetic.py` |
+| `configs/` | `registry.yaml` (golden-22), `registry_120.yaml` (120-indicator candidate), `research_sources.yaml` (source mandate & allowed email senders), `modules.yaml`, `weights.yaml`, `scoring_defaults.yaml`, `contradictions.yaml`, `ai.yaml`, `glossary.yaml` |
+| `scripts/` | `fetch_research_emails.py` (IMAP research email puller), `register_email_scheduler.ps1` (30m Windows task scheduler), `run_email_fetch_automated.ps1` (headless runner), `qa_repo.py`, `build_explorer.py`, `register_scheduler.ps1` (Windows weekly), `run_weekly_cron.sh` (Linux), `purge_synthetic.py` |
 | `docs/architecture/openclaw_research/` | **Archived research (April 2026)** — multi-analyst operating model, channel matrix, and OpenClaw tooling |
 | `data/` | gitignored runtime: `warehouse.duckdb`, `archive/`, `inbox/`, `exports/` |
 

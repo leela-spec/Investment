@@ -7,8 +7,8 @@ handover:
   target_repo: "C:\\GitDev\\Investment"
   openproject_endpoint: "http://127.0.0.1:8083"
   canonical_client: "C:\\GitDev\\agent-skills\\skills\\openproject\\client\\opCall.js"
-  date: "2026-11-06"
-  status: READY_FOR_EXECUTION_IN_INVESTMENT_CHAT
+  date: "2026-11-07"
+  status: EXECUTED_AND_VERIFIED_IN_OPENPROJECT
 ```
 
 ---
@@ -124,3 +124,31 @@ node C:\GitDev\agent-skills\skills\openproject\client\opCall.js wp.update --id 2
 2. Review the 6 current work packages against `HANDOVER_LEAN_RESEARCH_INTAKE_DOCLING.md` and `ADR-003`.
 3. Propose the exact relations (`follows`/`requires`) and missing work packages (`FRED`, `Email Fetch`).
 4. Execute the approved changes via `opCall.js ... --confirmed`.
+
+---
+
+## 7. Execution Evidence & Verified Live Baseline (2026-11-07)
+
+Mutations executed live via `node C:\GitDev\agent-skills\skills\openproject\client\opCall.js` under explicit operator `--confirmed` authorization:
+
+### A. Created Work Packages (under Parent #223):
+- **`[OP-WP#230]`**: `RI-12: Implement FRED Macro Data Ingestion & Schema Alignment` (Task, Status: New, Priority: Normal)
+- **`[OP-WP#231]`**: `RI-13: Research Email Fetch & Ingestion Adapter Verification` (Task, Status: New, Priority: Normal)
+- **`[OP-WP#232]`**: `RI-14: Cockpit UX & Information Architecture: Unified Multi-Tier Operator Dashboard` (Feature, Status: In specification, Priority: High)
+- **`[OP-WP#233]`**: `RI-15: End-to-End Intake Pipeline Test Harness & Reality Validation` (Task, Status: New, Priority: High)
+
+### B. Updated Work Package Status:
+- **`[OP-WP#224]`**: Status updated from `New` to `In progress` (Status ID: 7) per ADR-003 active deprecation.
+
+### C. Established Dependency Relations:
+- **Relation #92**: `[#226] requires [#224]` (Docling ingestion requires Karakeep retirement)
+- **Relation #93**: `[#227] follows [#226]` (Telegram dispatch follows Docling ingestion)
+- **Relation #94**: `[#233] follows [#226]` (Pipeline test harness follows Docling adapter)
+- **Relation #95**: `[#233] follows [#231]` (Pipeline test harness follows Email fetch adapter)
+- **Relation #96**: `[#232] follows [#233]` (Unified Cockpit UX follows End-to-End test harness)
+- **Relation #97**: `[#227] follows [#232]` (Telegram dispatch follows Unified Cockpit UX)
+
+### D. Live Work Package Inventory (Project 16 Total: 10 WPs)
+All 9 child packages are assigned to Parent `[OP-WP#223]`. Verification command:
+`node C:\GitDev\agent-skills\skills\openproject\client\opCall.js wp.list --project 16`
+

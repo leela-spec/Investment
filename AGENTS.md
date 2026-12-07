@@ -15,6 +15,8 @@
 - Initial Plan Control Handover: `HANDOVER_INITIAL_PLAN_CONTROL.md`
 - Stage Implementation Handover: `HANDOVER_STAGE_IMPLEMENTATION.md`
 - Active Research Intake Product Handover: `HANDOVER_RESEARCH_INTAKE_BOOTSTRAP.md`
+- WEB.DE Research Email Integration Handover: `HANDOVER_WEB_DE_EMAIL_INTEGRATION.md`
+- Approved Research Sources Mandate: `configs/research_sources.yaml`
 - Machine Orchestration State: `orchestration/state.yaml` (then read only its active packet)
 - OpenProject API Skill: global `openproject` skill; canonical source `C:/GitDev/agent-skills/skills/openproject/SKILL.md` (never vendor it; private API v3 only; never browser automation)
 
@@ -24,6 +26,7 @@
 - Backtest & Simulation Engine: `ipos/backtest/engine.py` (regime accuracy & drawdown suppression)
 - Active 22-Indicator Registry: `configs/registry.yaml`
 - Expanded 120-Indicator Registry Candidate: `configs/registry_120.yaml`
+- Research Email Intake Engine: `scripts/fetch_research_emails.py` (30m Windows scheduler via `scripts/register_email_scheduler.ps1`)
 - Automation Scripts: `scripts/register_scheduler.ps1` (Windows), `scripts/run_weekly_cron.sh` (Linux)
 - Research Archive: `docs/architecture/openclaw_research/` (April 2026 multi-analyst reference)
 
