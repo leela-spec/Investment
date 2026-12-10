@@ -1,0 +1,4 @@
+# One tool per line (Claude Code permission rule syntax).
+Read
+Write(orchestration/chart-alerts-runs/runs-out/**)
+Bash(qmd --version)

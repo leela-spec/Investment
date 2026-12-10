@@ -1,0 +1,10 @@
+# One tool per line (Claude Code permission rule syntax).
+Read
+Glob
+Grep
+Write(orchestration/chart-alerts-runs/setup/**)
+Write(orchestration/chart-alerts-runs/runs-out/**)
+Write(configs/alert_universe.yaml)
+Bash(qmd search:*)
+Bash(qmd get:*)
+Bash(qmd query:*)

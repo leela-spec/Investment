@@ -16,6 +16,7 @@
 - Stage Implementation Handover: `HANDOVER_STAGE_IMPLEMENTATION.md`
 - Active Research Intake Product Handover: `HANDOVER_RESEARCH_INTAKE_BOOTSTRAP.md`
 - WEB.DE Research Email Integration Handover: `HANDOVER_WEB_DE_EMAIL_INTEGRATION.md`
+- Chart-Line and Playbook-Rule Alerts Handover: `HANDOVER_CHART_ALERTS_CONTINUATION_2026-12-09.md` (specs in `05_blueprint/specs/chart-alerts/`)
 - Approved Research Sources Mandate: `configs/research_sources.yaml`
 - Machine Orchestration State: `orchestration/state.yaml` (then read only its active packet)
 - OpenProject API Skill: global `openproject` skill; canonical source `C:/GitDev/agent-skills/skills/openproject/SKILL.md` (never vendor it; private API v3 only; never browser automation)
@@ -34,4 +35,5 @@
 - Raw Sources: `Sources/` is read-only input material; do not mutate directly.
 - Canonical Branch: `main` (commit directly; no feature branches).
 - Governing Axiom: *Code computes everything numeric; the LLM only narrates.*
+- No Automated Trading (owner rule, 2026-12-09): IPOS never buys, sells or sends an order. Only the owner places trades, by hand at the broker. Alerts, signals and order tickets are information only; never build broker order routing, auto-execution or a trading bot.
 - Infrastructure Sovereignty & Single Edge Security: IPOS code, policies, and investment logic remain 100% sovereign and local. Supporting container services (Karakeep, Activepieces) run in a unified, lean Docker environment sharing a single internal network and single Edge Gateway (Nginx/Caddy) to eliminate memory bloat and port friction. Do not invent artificial subnets or duplicate database containers on the local workstation.

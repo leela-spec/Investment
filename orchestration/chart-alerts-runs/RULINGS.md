@@ -1,0 +1,37 @@
+---
+type: Register
+id: IPOS-ALERT-RULINGS
+title: "Orchestrator rulings on gaps reported by build runs"
+description: "Binding answers to gaps that build runs reported; each ruling names its evidence. Spec text is aligned in a later batched spec run."
+tags: [ipos, chart-alerts, rulings]
+status: current
+as_of: 2026-12-09
+---
+
+# Rulings
+
+| ID | Gap (run, item) | Ruling | Evidence |
+|---|---|---|---|
+| RL-01 | RUN-03b #1: F-PRICE id for all-NaN | Keep the code mapping: F-PRICE-02 = all-NaN or no complete rows for a symbol; F-PRICE-03 = symbol missing from the frame or partial rows. Align R-PRICE-08 text later. | price-feed.md failure table |
+| RL-02 | RUN-03b #2: `trend` domain | `trend` and `ray` have a level from p1 onward (between p1 and p2 and beyond p2); none left of p1. `extended` and `hline` everywhere; `hray` from p1. Code derives the domain from `kind` (`lines.DOMAIN_DF5`). | ASSUMPTIONS DF5 |
+| RL-03 | RUN-03b #4: expected TickView schema version | `EXPECTED_USER_VERSION = 4`; `daily_timeframe_value = "1D"`. | findings/E1_verification_V1.md C02 (`cache.py:282`), C03 |
+| RL-04 | RUN-03b #7: `complete` flag during Yahoo delay | A bar is `complete` only when `bar_end <= now_utc - data_delay_allowance` (20 minutes). | E1 V2 C22; F1 probe (XETR 20 min behind) |
+| RL-05 | RUN-03b #3, #5, #6, #8 | Keep the code behavior as reported. | RUN-03b report |
+| RL-06 | RUN-03b #14: test command pulls the repo's dependencies | Run tests with `uv run --no-project --python 3.12 --with-requirements deploy/chart-alerts/ipos-watch/requirements.txt pytest tests/alerts`. | RUN-03b report |
+| RL-07 | RUN-03c #1: indicators reimplemented in `lineeval` instead of the existing TA-Lib engine | RUN-05 (RULES) adds TA-Lib and `ipos/indicators/technical_engine.py` to the image; LINEEVAL then reads ATR14 from `TechnicalEngine`, and one test cross-checks the old functions against TA-Lib before they are removed. One indicator source only. | AGENTS.md reuse; R-LINEEVAL-11 |
+| RL-08 | RUN-03c #4: state gate without a new complete 1h close | Keep: only touch and approach rows run on the forming bar; a re-run on identical bars changes nothing. | event-store.md section 3 (idempotent) |
+| RL-09 | RUN-03c #3: stale constants | `max_age_1h` = 89 minutes (stale at 90 or more, DF8); `lines_max_age` = 6 hours; `data_delay_allowance` = 20 minutes. | ASSUMPTIONS DF8; F1 |
+| RL-10 | RUN-03c #6: SYSTEM event `context` keys | OPS defines the allowed keys: `check`, `symbols`, `count`, `since`, `step`, `failure_ids`, `run_id`. Nothing else. | R-EVENTS-09 |
+| RL-11 | RUN-03c #9, #11 | OPS passes an explicit calendar `end` = today + 400 days; image tags use the build date (`ipos-alerts/ipos-watch:2026-12-09`). | R-OPS-03 |
+| RL-12 | RUN-04 #12: dry-run files pile up hourly | In dry run, write a new file only when events arrived since the last dry-run file; keep the newest 48 files and delete older ones. | Operator view: one readable file per change |
+| RL-13 | RUN-04 #13: calendars outside OPS use the library default end | `price.calendar` and `lineeval` use the same explicit end as OPS (today + 400 days), recomputed at start-up. | RL-11 |
+| RL-14 | RUN-04 #2, #3, #5, #8, #9, #11, #14 | Keep the code behavior as reported; align spec text in the batched spec run. | RUN-04 report |
+| RL-15 | Live run 2026-12-09 19:05Z labelled SKIPPED although all steps ran | Steps ran with failure IDs -> DEGRADED, also in dry run; SKIPPED only when nothing was evaluated. | FLOWS.md terminal states |
+| RL-16 | RUN-03b ran `uv run` inside the repo from WSL and replaced the Windows `.venv` with a Linux one (2026-12-09 18:56); the email poller failed from about 19:00 | Restored by the orchestrator at 20:20 (`uv sync` plus the undeclared libraries yfinance 1.7.0, ta-lib 0.7.1, scipy 1.18.1, scikit-learn 1.9.1, python-dotenv). Every run rule now forbids touching `.venv` and requires `uv --no-project`. Open: declare these libraries in `pyproject.toml` (owner decision, outside this path). | `.venv/pyvenv.cfg` showed a Linux home; `data/exports/email_fetch_status.json` stopped at 18:30 |
+| RL-17 | RUN-09b: which drawing kinds are timeframe-independent | Horizontal kinds are timeframe-independent: `hline`, `hray`, `fib` and `fibext` are read from any timeframe. `hray` keeps its domain from p1 (RL-02). | C4 section 3 (scope key has no timeframe) and "Kinds for IPOS" |
+| RL-18 | RUN-09b: Fibonacci drawings | Each visible level in `options.levels` becomes its own horizontal sub-line with price `p2 + (p1 - p2) * L`, or `p1 + (p2 - p1) * L` when `options.reverse` is true. The domain runs from the earlier of the two anchor times onward. Sub-line identity is (`line_id`, `level`), e.g. `7@0.618`; events (subject, dedupe key), state and digest text name it "fib 0.618". Hidden levels are ignored; the default level set applies only when `options.levels` is missing (fib: 0, 0.236, 0.382, 0.5, 0.618, 0.786, 1; fibext: 0, 0.618, 1, 1.618, 2.618). Tables `lines` (`level`) and `line_state` (`fib_level`) carry the identity; NULL for non-fib. | C4 section 2 (`lightweight_chart.js:4924-4926`, `styles.py:513-520`); row 7 worked check |
+| RL-19 | RUN-09b: sloped kinds drawn off 1D | `trend`, `ray` and `extended` count only when drawn on `1D`: TickView interpolates in bar-index space of the timeframe they were drawn on (C4 section 3), so a 1h-drawn slope cannot be mapped to daily sessions exactly. Such drawings are skipped with one SYSTEM line per drawing and day: "redraw on 1D to activate". | C4 section 3 (time-mapping caveat) |
+| RL-20 | RUN-09b: unsupported kinds and non-universe symbols | Unsupported kinds (`channel`: pixel offsets; `pitchfork`; `rect`; text kinds; and so on) on a universe symbol get one SYSTEM line per drawing and day. Symbols outside the universe, such as `binance:BTCUSDT`, are skipped silently and counted in the LINES step result as `out_of_universe`. | C4 "Kinds for IPOS" table |
+| RL-21 | `uv lock` failed after RUN-09 declared the libraries: scipy 1.18.1 needs Python >= 3.12, the project allowed 3.11 | `requires-python = ">=3.12"` (the Windows venv runs 3.12.13, the containers 3.12); `uv lock` and `uv sync --all-extras --inexact` run by the orchestrator; all IPOS modules and the email poller import cleanly. | import sweep 2026-12-09; `uv lock` output |
+| RL-22 | Email poller still failing after RL-16: Task Scheduler shows "No Python at ...pythonw.exe" | Cause: the venv was rebuilt from inside the MSIX-packaged Claude desktop app, whose AppData view is redirected into `Packages\Claude_...\LocalCache`; the base Python exists only there. Fix by the owner in a normal PowerShell: end the hung task, `uv python install 3.12.13`, `uv sync --all-extras --inexact`, run the task. Rule: never build Windows venvs from the desktop session. | dialog text read 2026-12-10 00:4x; `executable` line of a stock `pyvenv.cfg` pointed into `Packages\Claude_pzs8sxrjxfjjc` |
+| RL-23 | RUN-17a F12 (R1 code review): alert latency of about 65 minutes with the hourly slot at minute 05 and the 20-minute completeness allowance (RL-04) | The `hourly` slot moves from minute 05 to minute 25 (`ops.SLOT_MINUTE = 25`), so the bar that closed at :00 is complete (:00 + 20 minutes) when the slot runs. The 20-minute allowance, the 30-minute post-close window and the 18:00 Berlin heartbeat stay. Spec lines other than the section 8 constant are aligned in the batched spec run. | findings/R1_code_review.md F12; price.py `DATA_DELAY_ALLOWANCE`; RL-04, RL-09 |
