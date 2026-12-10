@@ -55,13 +55,13 @@ Start prompt for a new Claude Code CLI session in `C:\GitDev\Investment`:
 
 | # | Action or decision | Why |
 |---|---|---|
-| 1 | Repair the Windows venv in a normal PowerShell (not inside Claude): `schtasks /end /tn "IPOS Research Email Poller"`; `cd C:\GitDev\Investment; uv python install 3.12.13`; `uv sync --all-extras --inexact`; `schtasks /run /tn "IPOS Research Email Poller"` | Email poller down; Saturday weekly pipeline would fail (RL-22) |
+| 1 | Windows Python for the local email poller and weekly job: done by the owner 2026-12-10 (`uv python install 3.12.13` outside Claude). Agent verifies the next scheduled poller run; only if it still fails: `uv sync --all-extras --inexact` in a normal PowerShell | Local Windows jobs only; not needed on the server (RL-22) |
 | 2 | Create the IPOS Telegram bot, then run `setup/fill-ipos-env.sh` and restart `ipos-watch` | No message has ever reached the owner; failures stay unseen |
 | 3 | Set `FRED_API_KEY` | 9 of 22 registry indicators are frozen without it |
 | 4 | Draw real lines in TickView (English via CS/EN; type `NVDA`, `SAP.DE`, `^GDAXI`; daily chart for sloped lines); delete the six test lines (`runs-out/RUN-06.md`) | Line alerts matter only on the owner's lines |
 | 5 | Decide NBIS, KPTI, NVO in `configs/alert_universe.yaml` | Parked symbols |
 | 6 | Review defaults DF1-DF14, the 29 DEFAULT thresholds in `rule-catalogue-full.md`, and the D18 immediate triggers | Rules run on proposed thresholds |
-| 7 | Send the server architect SERVER_MIGRATION_PLAN.md and SYSTEM_DESCRIPTION.md; answer Decision A (dedicated vs shared Postgres; AGENTS.md exception), off-host backup target, independent monitor, access and tunnel | Gates of the move |
+| 7 | Send the server architect SERVER_MIGRATION_PLAN.md and SYSTEM_DESCRIPTION.md | The architect decides (owner does not): Decision A (dedicated vs shared Postgres and the AGENTS.md exception), Git remote for the server (Forgejo vs GitHub), off-host backup target, independent monitor, server facts, access and tunnel (plan section 10) |
 
 ## 3. Next agent steps [P0]
 
