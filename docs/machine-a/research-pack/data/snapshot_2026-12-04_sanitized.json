@@ -1,0 +1,706 @@
+{
+ "as_of": "2026-12-04",
+ "scoring_version": "1.0",
+ "schema_version": "1.0",
+ "overall": {
+  "confidence": 69.0854,
+  "risk_budget": 26.924,
+  "stance_vector": {
+   "commodities": 0.4287,
+   "credit": -0.0513,
+   "duration": -0.4401,
+   "equity": 0.4231,
+   "fundamentals": -0.0128,
+   "growth": 0.15,
+   "liquidity": 0.2976,
+   "usd": -0.1795
+  }
+ },
+ "regime": {
+  "base_risk_budget": 53.8481,
+  "confidence": 55.0,
+  "features": {
+   "atr_change_rate": 2.2006,
+   "atr_source": "ohlc",
+   "efficiency_ratio": 0.1912,
+   "n_swings": 9.0,
+   "overlap_index": 0.8088,
+   "range_overlap": 0.4519,
+   "retracement_ratio": 0.0011,
+   "swing_structure": "up"
+  },
+  "label": "CHOPPY",
+  "policy_selectors": {
+   "entry_style": "penalize_breakouts",
+   "initial_stop": "wide_buffer",
+   "position_size": "small",
+   "trailing_stop": "defensive_quick_exit"
+  },
+  "risk_scaler": 0.5
+ },
+ "modules": [
+  {
+   "confidence": 85.5009,
+   "module": "Commodities",
+   "score": 71.4359,
+   "tilt": 0.4287
+  },
+  {
+   "confidence": 52.0,
+   "module": "Credit",
+   "score": 47.4359,
+   "tilt": -0.0513
+  },
+  {
+   "confidence": 77.2333,
+   "module": "EquityRisk",
+   "score": 71.1538,
+   "tilt": 0.4231
+  },
+  {
+   "confidence": 69.941,
+   "module": "FX",
+   "score": 41.0256,
+   "tilt": -0.1795
+  },
+  {
+   "confidence": 52.0,
+   "module": "Fundamentals",
+   "score": 49.359,
+   "tilt": -0.0128
+  },
+  {
+   "confidence": 100.0,
+   "module": "GrowthRisk",
+   "score": 57.5,
+   "tilt": 0.15
+  },
+  {
+   "confidence": 51.8356,
+   "module": "Liquidity",
+   "score": 64.8781,
+   "tilt": 0.2976
+  },
+  {
+   "confidence": 64.1723,
+   "module": "RatesLiquidity",
+   "score": 27.9961,
+   "tilt": -0.4401
+  }
+ ],
+ "indicators": [
+  {
+   "confidence": 85.7323,
+   "delta_12w": -0.8915,
+   "delta_1w": 0.061,
+   "delta_4w": -0.64,
+   "history_weeks": 1371,
+   "id": "COPPER",
+   "module": "Commodities",
+   "pctile_156w": 72.4359,
+   "score": 72.4359,
+   "score_deltas": {
+    "12w": -24.359,
+    "1w": 1.2821,
+    "4w": -12.8205,
+    "52w": -25.641
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 5.578,
+   "z_104w": 0.287
+  },
+  {
+   "confidence": 75.7598,
+   "delta_12w": 348.4902,
+   "delta_1w": 475.8105,
+   "delta_4w": 96.6914,
+   "history_weeks": 2032,
+   "id": "DAX",
+   "module": "EquityRisk",
+   "pctile_156w": 96.1538,
+   "score": 96.1538,
+   "score_deltas": {
+    "12w": 0.641,
+    "1w": 3.8462,
+    "4w": -0.641,
+    "52w": 3.2051
+   },
+   "stale": false,
+   "trend": "up",
+   "value": 25917.0508,
+   "z_104w": 1.1417
+  },
+  {
+   "confidence": 51.5374,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "DFF",
+   "module": "RatesLiquidity",
+   "pctile_156w": 57.0513,
+   "score": 43.6659,
+   "score_deltas": {
+    "12w": -1.3465,
+    "1w": 0.1412,
+    "4w": 0.1108,
+    "52w": -27.7976
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 4.499,
+   "z_104w": 0.2547
+  },
+  {
+   "confidence": 83.0763,
+   "delta_12w": 0.12,
+   "delta_1w": 0.14,
+   "delta_4w": 0.22,
+   "history_weeks": 1927,
+   "id": "DGS10",
+   "module": "RatesLiquidity",
+   "pctile_156w": 96.7949,
+   "score": 10.667,
+   "score_deltas": {
+    "12w": 4.9782,
+    "1w": -4.4896,
+    "4w": -6.0284,
+    "52w": -50.4898
+   },
+   "stale": false,
+   "trend": "up",
+   "value": 5.08,
+   "z_104w": 2.1252
+  },
+  {
+   "confidence": 52.0,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "DTWEXBGS",
+   "module": "FX",
+   "pctile_156w": 69.8718,
+   "score": 30.1282,
+   "score_deltas": {
+    "12w": 0.0,
+    "1w": 0.0,
+    "4w": 0.0,
+    "52w": 19.8718
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 132.0054,
+   "z_104w": 0.0449
+  },
+  {
+   "confidence": 87.8821,
+   "delta_12w": -0.0797,
+   "delta_1w": -0.0159,
+   "delta_4w": -0.0415,
+   "history_weeks": 1201,
+   "id": "EURUSD",
+   "module": "FX",
+   "pctile_156w": 51.9231,
+   "score": 51.9231,
+   "score_deltas": {
+    "12w": -32.0513,
+    "1w": -9.6154,
+    "4w": -17.3077,
+    "52w": -40.3846
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 1.0813,
+   "z_104w": 0.2653
+  },
+  {
+   "confidence": 87.026,
+   "delta_12w": -625.5999,
+   "delta_1w": 143.7,
+   "delta_4w": -291.5999,
+   "history_weeks": 1371,
+   "id": "GOLD",
+   "module": "Commodities",
+   "pctile_156w": 63.4615,
+   "score": 63.4615,
+   "score_deltas": {
+    "12w": -20.5128,
+    "1w": 1.9231,
+    "4w": -7.0513,
+    "52w": -35.8974
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 3783.3,
+   "z_104w": -0.0594
+  },
+  {
+   "confidence": 52.0,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "HY_OAS",
+   "module": "Credit",
+   "pctile_156w": 91.6667,
+   "score": 8.3333,
+   "score_deltas": {
+    "12w": 0.0,
+    "1w": 0.0,
+    "4w": 0.0,
+    "52w": -15.3846
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 3.8965,
+   "z_104w": 1.1587
+  },
+  {
+   "confidence": 52.0,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "ICSA",
+   "module": "Fundamentals",
+   "pctile_156w": 57.6923,
+   "score": 42.3077,
+   "score_deltas": {
+    "12w": 0.0,
+    "1w": 0.0,
+    "4w": 0.0,
+    "52w": -19.8718
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 234813.1962,
+   "z_104w": -0.3989
+  },
+  {
+   "confidence": 52.0,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "IG_OAS",
+   "module": "Credit",
+   "pctile_156w": 13.4615,
+   "score": 86.5385,
+   "score_deltas": {
+    "12w": -7.6923,
+    "1w": -0.641,
+    "4w": -2.5641,
+    "52w": -3.2051
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 0.6933,
+   "z_104w": -1.4266
+  },
+  {
+   "confidence": 79.8861,
+   "delta_12w": -2473.0488,
+   "delta_1w": 169.0,
+   "delta_4w": -94.5996,
+   "history_weeks": 2149,
+   "id": "NDX",
+   "module": "EquityRisk",
+   "pctile_156w": 82.0513,
+   "score": 82.0513,
+   "score_deltas": {
+    "12w": -12.8205,
+    "1w": 0.0,
+    "4w": -1.2821,
+    "52w": -17.3077
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 26895.3906,
+   "z_104w": 0.6564
+  },
+  {
+   "confidence": 51.6018,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "NFCI",
+   "module": "RatesLiquidity",
+   "pctile_156w": 73.7179,
+   "score": 35.4317,
+   "score_deltas": {
+    "12w": -0.24,
+    "1w": 0.1604,
+    "4w": 0.3465,
+    "52w": -2.135
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": -0.014,
+   "z_104w": 0.6001
+  },
+  {
+   "confidence": 84.6853,
+   "delta_12w": -131.03,
+   "delta_1w": 22.6099,
+   "delta_4w": 18.7998,
+   "history_weeks": 2048,
+   "id": "RUT",
+   "module": "EquityRisk",
+   "pctile_156w": 82.6923,
+   "score": 82.6923,
+   "score_deltas": {
+    "12w": -9.6154,
+    "1w": 0.641,
+    "4w": -0.641,
+    "52w": -17.3077
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 2772.9099,
+   "z_104w": 0.892
+  },
+  {
+   "confidence": 81.5684,
+   "delta_12w": -359.9102,
+   "delta_1w": -0.4204,
+   "delta_4w": -79.79,
+   "history_weeks": 2971,
+   "id": "SPX",
+   "module": "EquityRisk",
+   "pctile_156w": 82.6923,
+   "score": 82.6923,
+   "score_deltas": {
+    "12w": -14.1026,
+    "1w": -0.641,
+    "4w": -2.5641,
+    "52w": -17.3077
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 7297.0698,
+   "z_104w": 0.8908
+  },
+  {
+   "confidence": 100.0,
+   "delta_12w": -0.11,
+   "delta_1w": -0.03,
+   "delta_4w": -0.13,
+   "history_weeks": 1927,
+   "id": "T10Y2Y",
+   "module": "GrowthRisk",
+   "pctile_156w": 36.5385,
+   "score": 45.0,
+   "score_deltas": {
+    "12w": 0.0,
+    "1w": 0.0,
+    "4w": 0.0,
+    "52w": -25.0
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 0.22,
+   "z_104w": -1.7075
+  },
+  {
+   "confidence": 100.0,
+   "delta_12w": -0.15,
+   "delta_1w": 0.15,
+   "delta_4w": 0.07,
+   "history_weeks": 1927,
+   "id": "T10Y3M",
+   "module": "GrowthRisk",
+   "pctile_156w": 87.1795,
+   "score": 70.0,
+   "score_deltas": {
+    "12w": 0.0,
+    "1w": 0.0,
+    "4w": 0.0,
+    "52w": 25.0
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 0.74,
+   "z_104w": 0.9816
+  },
+  {
+   "confidence": 52.0,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "UMCSENT",
+   "module": "Fundamentals",
+   "pctile_156w": 56.4103,
+   "score": 56.4103,
+   "score_deltas": {
+    "12w": 0.0,
+    "1w": 0.0,
+    "4w": 0.0,
+    "52w": 53.8462
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 64.872,
+   "z_104w": 0.6411
+  },
+  {
+   "confidence": 83.5905,
+   "delta_12w": 0.047,
+   "delta_1w": 0.086,
+   "delta_4w": 0.163,
+   "history_weeks": 2971,
+   "id": "US10Y_STOOQ",
+   "module": "RatesLiquidity",
+   "pctile_156w": 96.7949,
+   "score": 12.5378,
+   "score_deltas": {
+    "12w": 7.2822,
+    "1w": -2.6881,
+    "4w": -4.0136,
+    "52w": -48.4838
+   },
+   "stale": false,
+   "trend": "up",
+   "value": 5.022,
+   "z_104w": 1.9425
+  },
+  {
+   "confidence": 64.2671,
+   "delta_12w": 5.83,
+   "delta_1w": -2.14,
+   "delta_4w": -3.97,
+   "history_weeks": 1927,
+   "id": "VIXCLS",
+   "module": "EquityRisk",
+   "pctile_156w": 87.8205,
+   "score": 12.1795,
+   "score_deltas": {
+    "12w": -45.5128,
+    "1w": 6.4103,
+    "4w": 8.3333,
+    "52w": -46.7949
+   },
+   "stale": false,
+   "trend": "up",
+   "value": 21.67,
+   "z_104w": 0.5917
+  },
+  {
+   "confidence": 51.8702,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "WALCL",
+   "module": "Liquidity",
+   "pctile_156w": 99.359,
+   "score": 78.655,
+   "score_deltas": {
+    "12w": -5.0215,
+    "1w": -0.4356,
+    "4w": -1.8003,
+    "52w": 58.1643
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 7615229.6686,
+   "z_104w": 1.3043
+  },
+  {
+   "confidence": 51.8011,
+   "delta_12w": 0.0,
+   "delta_1w": 0.0,
+   "delta_4w": 0.0,
+   "history_weeks": 240,
+   "id": "WRESBAL",
+   "module": "Liquidity",
+   "pctile_156w": 70.5128,
+   "score": 51.1013,
+   "score_deltas": {
+    "12w": 0.2357,
+    "1w": 0.0768,
+    "4w": 0.0467,
+    "52w": 9.6722
+   },
+   "stale": true,
+   "trend": "flat",
+   "value": 3326081.5219,
+   "z_104w": 0.0441
+  },
+  {
+   "confidence": 83.796,
+   "delta_12w": -16.9,
+   "delta_1w": 0.07,
+   "delta_4w": -7.68,
+   "history_weeks": 1372,
+   "id": "WTI",
+   "module": "Commodities",
+   "pctile_156w": 78.2051,
+   "score": 78.2051,
+   "score_deltas": {
+    "12w": -20.5128,
+    "1w": 0.641,
+    "4w": -9.6154,
+    "52w": 73.7179
+   },
+   "stale": false,
+   "trend": "down",
+   "value": 83.15,
+   "z_104w": 0.6373
+  }
+ ],
+ "breadth": {
+  "n_above_50": 13,
+  "n_improving": 9,
+  "n_scored": 22,
+  "pct_above_50": 59.0909,
+  "pct_improving": 40.9091
+ },
+ "budget_attribution": {
+  "base_from": 54.3088,
+  "base_to": 53.8481,
+  "contributions": [
+   {
+    "contribution": -0.601,
+    "module": "FX"
+   },
+   {
+    "contribution": 0.2564,
+    "module": "EquityRisk"
+   },
+   {
+    "contribution": -0.2132,
+    "module": "RatesLiquidity"
+   },
+   {
+    "contribution": 0.1595,
+    "module": "Commodities"
+   },
+   {
+    "contribution": -0.0401,
+    "module": "Credit"
+   },
+   {
+    "contribution": -0.0224,
+    "module": "Liquidity"
+   },
+   {
+    "contribution": 0.0,
+    "module": "Fundamentals"
+   },
+   {
+    "contribution": 0.0,
+    "module": "GrowthRisk"
+   }
+  ],
+  "delta": -0.4608,
+  "prev_as_of": "2026-11-27"
+ },
+ "contradictions": [
+  {
+   "details": {
+    "_modules": [
+     "EquityRisk",
+     "RatesLiquidity"
+    ],
+    "module(EquityRisk)": 71.1538,
+    "module(RatesLiquidity)": 27.9961
+   },
+   "id": "EQ_vs_RATES",
+   "severity": "med",
+   "summary": "Equities risk-on while rates/liquidity conditions look tight.",
+   "weeks_fired": 8,
+   "weeks_observed": 10
+  },
+  {
+   "details": {
+    "_modules": [
+     "Credit"
+    ],
+    "highest(Credit)": "IG_OAS 86.5",
+    "lowest(Credit)": "HY_OAS 8.3",
+    "module_spread(Credit)": 78.2051
+   },
+   "id": "CREDIT_MIXED_SIGNAL",
+   "severity": "low",
+   "summary": "Mixed signals within the credit module (members strongly disagree).",
+   "weeks_fired": 10,
+   "weeks_observed": 10
+  },
+  {
+   "details": {
+    "_modules": [
+     "EquityRisk"
+    ],
+    "highest(EquityRisk)": "DAX 96.2",
+    "lowest(EquityRisk)": "VIXCLS 12.2",
+    "module_spread(EquityRisk)": 83.9744
+   },
+   "id": "EQUITY_MIXED_SIGNAL",
+   "severity": "low",
+   "summary": "Mixed signals within the equity-risk module (members strongly disagree).",
+   "weeks_fired": 7,
+   "weeks_observed": 10
+  }
+ ],
+ "data_quality": {
+  "missing_series": [],
+  "n_indicators": 22,
+  "n_missing": 0,
+  "n_stale": 9,
+  "stale_series": [
+   "DFF",
+   "DTWEXBGS",
+   "HY_OAS",
+   "ICSA",
+   "IG_OAS",
+   "NFCI",
+   "UMCSENT",
+   "WALCL",
+   "WRESBAL"
+  ]
+ },
+ "flags": {
+  "degraded": true,
+  "has_contradictions": true,
+  "n_high_severity": 0,
+  "synthetic_data": false
+ },
+ "top_movers": [
+  {
+   "delta_score_1w": -9.6154,
+   "id": "EURUSD"
+  },
+  {
+   "delta_score_1w": 6.4103,
+   "id": "VIXCLS"
+  },
+  {
+   "delta_score_1w": -4.4895,
+   "id": "DGS10"
+  },
+  {
+   "delta_score_1w": 3.8461,
+   "id": "DAX"
+  },
+  {
+   "delta_score_1w": -2.688,
+   "id": "US10Y_STOOQ"
+  },
+  {
+   "delta_score_1w": 1.923,
+   "id": "GOLD"
+  },
+  {
+   "delta_score_1w": 1.2821,
+   "id": "COPPER"
+  },
+  {
+   "delta_score_1w": -0.641,
+   "id": "IG_OAS"
+  }
+ ]
+}

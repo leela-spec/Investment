@@ -1,0 +1,564 @@
+# Plain-language explanations surfaced as hover popovers in the HTML report
+# (ipos/report/glossary.py + report/html.py). Content only, no logic; edits
+# here need no code change. Every lookup degrades to "no description
+# available" rather than failing the report if a key is missing.
+
+concepts:
+  risk_budget:
+    title: "Risk budget"
+    body: >
+      How much portfolio risk the process currently supports, 0 (fully
+      defensive) to 100 (full risk-on). Computed from the weighted module
+      scores, then scaled down by the regime's risk multiplier.
+  confidence:
+    title: "Confidence"
+    body: >
+      How much the system trusts this week's numbers, 0-100. Driven by data
+      freshness and signal stability — it is not a market opinion.
+  regime:
+    title: "Regime"
+    body: >
+      The market-condition governor (CHOPPY / TRENDY / MOMENTUM / UNCERTAIN)
+      that sets position sizing, entry style, and stop policy for the week.
+  stance_vector:
+    title: "Stance vector"
+    body: >
+      Eight tilts, one per module's asset class, each from -1 to +1.
+      Positive = supportive / risk-on for that dimension; negative = headwind
+      / risk-off.
+  contradictions:
+    title: "Contradictions"
+    body: >
+      Signals that disagree — either two modules pointing opposite ways, or
+      members inside one module strongly at odds. What to do: treat the
+      affected tilt as less reliable than its confidence suggests, size
+      smaller, and read the named indicators before acting. A flag to slow
+      down, not an error.
+  regime_map:
+    title: "Regime map"
+    body: >
+      This week's macro tilt plotted on growth (horizontal) vs.
+      inflation/commodities (vertical) axes. The trail is the path over the
+      recent weeks — muted for the older half, accented with an arrowhead for
+      the recent half, so you can see which way conditions are travelling.
+  score:
+    title: "Score (0-100)"
+    body: >
+      Where this week's reading sits against its OWN history — not against
+      other indicators. 50 is typical; above 50 is more supportive than usual
+      for that module's tilt, below 50 less. Percentile-ranked over roughly
+      three years (or z-scored) per indicator. A relative position, never a
+      price target.
+  tilt:
+    title: "Tilt (-1 to +1)"
+    body: >
+      The suggested lean for this module this week, derived from its score.
+      Positive = supportive, negative = headwind, near zero = neutral. A
+      description of conditions, never a trade instruction.
+  action_watch_register:
+    title: "Active Research Theses & Watch Register"
+    body: >
+      Qualitative macro theses, invalidation triggers, and proposed portfolio actions
+      extracted with source-grounded verbatim provenance from research briefings and media (E05/E06).
+  delta_value:
+    title: "Δ value (1w / 4w / 12w)"
+    body: >
+      Change in the indicator's raw value over one, four and twelve weeks, in
+      its own units. Useful for the level, but NOT comparable between
+      indicators — a balance-sheet series moves in billions while a copper price
+      moves in cents. For cross-indicator comparison use the score horizons
+      instead.
+  level_pctile:
+    title: "Level percentile (~3 years)"
+    body: >
+      Where the indicator's RAW LEVEL sits in its own trailing distribution:
+      the dot's position on a 0-100 track, with the middle-half band shaded and
+      a tick at the median. 95 means only 5% of the last three years were
+      higher. Deliberately NOT direction-adjusted, and therefore NOT the same
+      thing as the score: for an inverted indicator such as VIXCLS or HY_OAS a
+      HIGH percentile means a LOW score. Drawn in neutral grey rather than the
+      red-blue risk ramp for exactly that reason. Shown as "—" where there is
+      under a year of history to rank against.
+  what_changed:
+    title: "What changed this week"
+    body: >
+      The week's diff, before any of the levels: how far the risk budget moved
+      and which modules moved it, whether the regime flipped, how broad the
+      signal is, which contradictions are new rather than carried over, and the
+      biggest score movers. Read this first, then the detail below.
+  breadth:
+    title: "Breadth"
+    body: >
+      What share of scored indicators sit above 50. A weighted average hides
+      this: a risk budget of 50 built from eight indicators all near 50 is a
+      very different week from one built from four at 90 and four at 10. Narrow
+      breadth behind a supportive headline number means the support rests on a
+      few series.
+  budget_attribution:
+    title: "Which modules moved the budget"
+    body: >
+      An additive breakdown of this week's change in the base risk budget, one
+      bar per module, ordered by size. Blue lifted the budget, red cut it. The
+      bars sum exactly to the stated change, so nothing is unexplained. Zero-
+      anchored bars rather than a cumulative waterfall, because the ~0-100
+      opening level and the few-point contributions do not share a usable scale.
+  base_risk_budget:
+    title: "Base risk budget"
+    body: >
+      The weighted blend of module scores BEFORE the regime's risk scaler
+      multiplies it. The headline risk budget is base × scaler, so separating
+      the two shows whether a low number came from weak conditions inside the
+      modules or from the regime governor throttling an otherwise healthy blend.
+  why_this_regime:
+    title: "Why this regime, and what it did to the budget"
+    body: >
+      The classifier's actual measurements plus the arithmetic from the base
+      budget to the headline number. This is the audit trail behind the single
+      word CHOPPY / TRENDY / MOMENTUM / UNCERTAIN — the measurements are what
+      the label was decided from, not a commentary added afterwards.
+  regime_feature:
+    title: "Classifier measurement"
+    body: >
+      One of the raw quantities the regime classifier computed from weekly price
+      data before choosing a label. Hover each name for what it measures.
+  recurrence:
+    title: "Recurrence"
+    body: >
+      How many of the last ten observed weeks this same contradiction fired in.
+      A first appearance and an eight-of-ten pattern demand different responses:
+      the first may be noise, the second is a persistent structural disagreement
+      the process keeps re-detecting.
+  playbook_selection:
+    title: "Playbook modules surfaced"
+    body: >
+      Which of the ten playbook knowledge modules were deterministically
+      retrieved for this week's LLM narration, based on the week's numbers. The
+      provenance trail for the interpretation section — it records what the
+      narrator was allowed to see, so a claim in the narration can be traced
+      back to the rule file it came from.
+  score_horizons:
+    title: "Score horizons — 1w / 1m / 1q / 1y"
+    body: >
+      Change in the 0-100 score over one week, month, quarter and year, as
+      four small bars: up (blue) = score improving, down (red) = weakening,
+      height = size, capped at 45 points. Because scores are normalised, these
+      ARE comparable across every indicator. Hover a bar for the exact number.
+  delta_score:
+    title: "Δ score"
+    body: >
+      Change in the 0-100 score over the stated period. Comparable across all
+      indicators, unlike a raw-value change.
+  stale:
+    title: "Stale"
+    body: >
+      The newest observation is older than this indicator's allowance (10 days
+      for daily series, 14 weekly, 45 monthly). The value is still used, but
+      confidence is cut and the run is marked degraded.
+  risk_scaler:
+    title: "Risk scaler"
+    body: >
+      The regime's multiplier on the raw risk budget: TRENDY ×1.00,
+      MOMENTUM ×0.75, CHOPPY ×0.50, UNCERTAIN ×0.40. This is how the
+      market-condition governor throttles position sizing.
+  module_spread:
+    title: "Module spread"
+    body: >
+      Highest minus lowest member score inside one module. Above 60 the
+      members are contradicting each other, so the module's average tilt is
+      hiding a genuine disagreement rather than expressing a consensus.
+  top_movers:
+    title: "Top movers"
+    body: >
+      The indicators whose 0-100 score changed most since last week — the
+      week's news, ranked by how much the system's read of each one shifted.
+  modules_section:
+    title: "Modules"
+    body: >
+      The eight thematic groups indicators roll up into. Each gets a weighted
+      score, a confidence, and the tilt that feeds the stance vector.
+  indicators_section:
+    title: "Indicators"
+    body: >
+      Every active series this week: its latest value, how it moved, its
+      0-100 score against its own history, and whether the data is fresh.
+  score_heatmap:
+    title: "Score heat map"
+    body: >
+      Every indicator's 0-100 score, one column per week, newest at the right
+      — so persistent strength or a regime change shows up as a horizontal
+      colour band. Rows are grouped by module; hover any cell for the value.
+  events:
+    title: "Events"
+    body: >
+      Scheduled macro events in this and next week (policy decisions, major
+      releases) that could invalidate the week's read before the next run.
+  portfolio_vs_stance:
+    title: "Portfolio vs. Stance"
+    body: >
+      Your actual holdings, weighted by module and compared against this
+      week's suggested tilt for that module — are you already positioned the
+      way the signal suggests, and by how much are you over/under? Read-only;
+      never a trade or rebalancing suggestion. Appears only after a portfolio
+      CSV export is dropped in data/inbox/ (see
+      05_blueprint/03_PORTFOLIO_MODULE.md); omitted otherwise.
+  interpretation:
+    title: "Interpretation"
+    body: >
+      The only section written by a language model. It narrates what the
+      computed numbers above already say — it never calculates, scores, or
+      decides anything, and it cannot change a single figure in this report.
+  regime_ribbon:
+    title: "Regime timeline"
+    body: >
+      One cell per week, oldest at the left, coloured by that week's regime.
+      Darker means the regime allowed more risk. A vertical tick marks each
+      change, so you can read how long the current condition has held.
+
+# The regime classifier's raw measurements (ipos/aggregate/regime.py::_features),
+# surfaced under "Why this regime" so the label is auditable rather than asserted.
+regime_features:
+  efficiency_ratio:
+    title: "Efficiency ratio"
+    body: >
+      Kaufman's ratio: net distance travelled divided by the total distance
+      covered, over the lookback. 1.0 is a perfectly straight trend; near 0
+      means the market covered a lot of ground and ended up where it started.
+  overlap_index:
+    title: "Overlap index"
+    body: >
+      1 minus the efficiency ratio, so HIGH means choppy. This is the primary
+      input to the CHOPPY label — a market retracing most of its own movement.
+  atr_change_rate:
+    title: "ATR change rate"
+    body: >
+      Recent average true range divided by the prior period's. Above 1 means
+      volatility is accelerating, which is the MARKET_CONDITIONS "ATR rising
+      quickly" signal and pushes the label away from TRENDY.
+  range_overlap:
+    title: "Range overlap"
+    body: >
+      Average share of each week's high-low range that overlapped the previous
+      week's, from real OHLC bars. High overlap confirms the market is churning
+      inside one band. Blank when only closing prices were available.
+  swing_structure:
+    title: "Swing structure"
+    body: >
+      Whether the recent swing highs and lows are stepping up, stepping down, or
+      alternating without direction — the structural read behind a trend call.
+  n_swings:
+    title: "Swing count"
+    body: >
+      How many direction changes were detected in the lookback. Many swings over
+      a short window is chop; few swings with net travel is a trend.
+  retracement_ratio:
+    title: "Retracement ratio"
+    body: >
+      How deeply the market pulled back against its dominant move. Deep
+      retracements weaken a trend classification even when net travel is large.
+  atr_source:
+    title: "Volatility source"
+    body: >
+      "ohlc" means true range came from real open/high/low/close bars, which
+      captures intra-week ranges and gaps. "close" means only closing prices
+      were available, so the volatility measure is the weaker close-only
+      analogue — worth knowing before trusting the label.
+
+# Macro quadrants of the regime map (growth × inflation). Descriptive
+# regime-context education, not positioning advice.
+macro_quadrants:
+  Reflation:
+    body: >
+      Growth tilt positive AND inflation tilt positive — expansion with rising
+      prices. Historically the quadrant where commodities and cyclicals carry
+      the load and long duration struggles.
+  Goldilocks:
+    body: >
+      Growth positive, inflation negative — expansion without price pressure.
+      Historically the friendliest quadrant, with equities and bonds able to
+      work at the same time.
+  Stagflation:
+    body: >
+      Growth negative, inflation positive — the hostile quadrant, where
+      neither equities nor duration reliably works and real assets tend to be
+      the only shelter.
+  Deflation:
+    body: >
+      Growth negative AND inflation negative — contraction with falling
+      prices. Historically favours duration and quality over cyclicals.
+
+# Per-contradiction explanations. Looked up by exact id first, then by kind
+# (any *_MIXED_SIGNAL / *_MISMATCH id falls back to the shared entry), so a
+# new per-module rule needs no glossary edit.
+contradiction_kinds:
+  mixed_signal:
+    title: "Mixed signal inside one module"
+    body: >
+      This module's member indicators disagree by more than 60 score points,
+      so its averaged tilt is a midpoint between opposites rather than a
+      consensus. What to do: read the two named indicators below — the
+      disagreement usually means one leg is early or one is stale. Treat the
+      module tilt as low-information until they converge.
+  portfolio_mismatch:
+    title: "Holdings vs. suggested tilt"
+    body: >
+      Your actual weight in this module and the tilt the system suggests point
+      different ways — either you hold size in something it currently flags as
+      a headwind, or you hold nothing in something it currently likes. What to
+      do: nothing automatically. This is a prompt to check the position was
+      deliberate, not a trade signal.
+
+contradictions_by_id:
+  EQ_vs_CREDIT:
+    title: "Equities risk-on, credit warning"
+    body: >
+      Equity scores are strong while credit spreads signal stress. Credit
+      usually leads equities at turns, so this combination historically
+      resolves toward the credit signal. What to do: treat equity strength as
+      less durable than it looks and watch spreads for confirmation.
+  EQ_vs_RATES:
+    title: "Equities risk-on, rates tight"
+    body: >
+      Equities are strong while rates and liquidity conditions read tight.
+      Tight financial conditions eventually bite valuations. What to do: note
+      that equity strength is running against its funding backdrop.
+  EQ_vs_GROWTH:
+    title: "Equities risk-on, curve warning"
+    body: >
+      Equities are strong while the yield curve signals elevated recession
+      risk. The curve leads by quarters, not weeks, so both can be true at
+      once. What to do: keep the horizon mismatch in mind rather than
+      resolving it either way.
+  COMMODITIES_vs_GROWTH:
+    title: "Commodities strong, growth weak"
+    body: >
+      Cyclical commodities are strong while the curve signals weak growth.
+      Often a supply story rather than a demand story. What to do: check
+      whether the commodity strength is broad or concentrated.
+  LIQUIDITY_vs_CREDIT:
+    title: "Liquidity supportive, credit stressed"
+    body: >
+      Central-bank liquidity looks supportive while credit spreads signal
+      stress — liquidity is reaching markets but not the riskiest borrowers.
+      What to do: favour quality over the high-yield end of risk.
+  EQ_vs_FUNDAMENTALS:
+    title: "Equities risk-on, fundamentals weak"
+    body: >
+      Equities are strong while consumer and macro fundamentals are weak.
+      Markets can lead a recovery, but the gap is worth respecting. What to
+      do: treat this as a reason for smaller size, not a reason to be short.
+  BROAD_RISKON_CREDIT_LAG:
+    title: "Broad risk-on, credit not confirming"
+    body: >
+      Equities AND commodities are both strong while credit lags. The
+      broadest version of the credit-divergence warning. What to do: this is
+      the highest-severity combination in the set — reduce reliance on the
+      risk-on read until credit confirms.
+
+stance_dimensions:
+  equity:
+    title: "Equity"
+    body: >
+      Appetite for equity risk. Positive = risk-on, stocks supported;
+      negative = risk-off, de-risk equity exposure.
+  duration:
+    title: "Duration"
+    body: >
+      Interest-rate / duration exposure tilt. Positive = rates backdrop
+      favors longer duration; negative = rate risk elevated, favor shorter
+      duration.
+  growth:
+    title: "Growth"
+    body: >
+      Growth / recession-risk tilt derived from the Treasury yield curve.
+      Positive = curve shape consistent with expansion; negative = curve
+      flags recession risk.
+  credit:
+    title: "Credit"
+    body: >
+      Credit-spread tilt. Positive = spreads tight or compressing (risk-on);
+      negative = spreads widening (credit stress building).
+  liquidity:
+    title: "Liquidity"
+    body: >
+      Central-bank liquidity tilt (Fed balance sheet & bank reserves).
+      Positive = liquidity expanding (supportive); negative = liquidity
+      draining (headwind).
+  usd:
+    title: "USD / FX"
+    body: >
+      US dollar tilt. Positive = dollar backdrop supportive of risk assets;
+      negative = dollar strength, typically a risk-off signal.
+  commodities:
+    title: "Commodities"
+    body: >
+      Commodities tilt (energy, metals). Positive = commodity prices firm or
+      rising; negative = commodity weakness.
+  fundamentals:
+    title: "Fundamentals"
+    body: >
+      Macro fundamentals & sentiment tilt (consumer sentiment, jobless
+      claims). Positive = the real-economy backdrop is improving.
+
+modules:
+  EquityRisk:
+    body: >
+      Combines major equity indices (SPX, NDX, RUT, DAX) with the VIX and
+      consumer sentiment. High score = broad-based risk-on across equities.
+  RatesLiquidity:
+    body: >
+      Policy rate, 10y Treasury yield, and the Chicago Fed financial
+      conditions index. High score = the rate/liquidity backdrop supports
+      risk-taking.
+  GrowthRisk:
+    body: >
+      Built from Treasury yield-curve spreads (10y-2y, 10y-3m). High score =
+      curve shape consistent with expansion, not recession.
+  Credit:
+    body: >
+      High-yield and investment-grade option-adjusted spreads (OAS). High
+      score = spreads tight, credit markets calm; low score = spreads wide,
+      credit stress building.
+  Liquidity:
+    body: >
+      Fed balance-sheet size and bank reserve balances. High score =
+      liquidity expanding (QE-like); low score = liquidity draining
+      (QT-like).
+  FX:
+    body: >
+      Trade-weighted USD index and EUR/USD. High score = dollar backdrop
+      supportive of risk assets (typically a weaker or stable dollar).
+  Commodities:
+    body: >
+      Crude oil, gold, and copper. High score = broad commodity strength,
+      often a growth/inflation signal.
+  Fundamentals:
+    body: >
+      Consumer sentiment and initial jobless claims. High score = the real
+      economy backdrop is improving.
+
+regime_labels:
+  CHOPPY:
+    body: >
+      Range-bound, low-trend market. Risk posture: defensive sizing, don't
+      rely on breakouts, favor mean-reversion over momentum signals.
+  TRENDY:
+    body: >
+      A directional, orderly trend is in place. Risk posture: standard
+      sizing, trail stops using recent swing highs/lows.
+  MOMENTUM:
+    body: >
+      A strong, accelerating trend. Risk posture: can lean into strength;
+      use wider trailing stops (e.g. Supertrend-like) to avoid being shaken
+      out early.
+  UNCERTAIN:
+    body: >
+      The regime signal isn't confident yet (below the confidence threshold
+      or too new to confirm). Risk posture: the defensive default — smallest
+      sizing, widest stop buffer, quick-exit trailing — until the signal
+      firms up.
+
+indicators:
+  T10Y2Y:
+    body: >
+      10y minus 2y Treasury yield spread — the classic yield-curve recession
+      indicator; inversion (negative) has preceded most US recessions.
+      Higher/steeper = more supportive of growth.
+  T10Y3M:
+    body: >
+      10y minus 3-month Treasury yield spread — the Fed's own preferred
+      yield-curve recession indicator, same idea as 10y-2y. Higher/steeper =
+      more supportive of growth.
+  DGS10:
+    body: >
+      The benchmark 10-year US Treasury yield. Rising yields raise the
+      discount rate on risk assets (typically a headwind), so this scores
+      lower as yields rise.
+  NFCI:
+    body: >
+      Chicago Fed National Financial Conditions Index — a composite of
+      money-market, debt, and equity conditions. Negative = looser/easier
+      conditions (supportive); positive = tighter conditions (headwind).
+  DTWEXBGS:
+    body: >
+      Trade-weighted US dollar index (broad basket). A stronger dollar tends
+      to tighten global financial conditions and pressure risk assets, so
+      this scores lower as the dollar strengthens.
+  HY_OAS:
+    body: >
+      ICE BofA US High Yield Option-Adjusted Spread — the extra yield junk
+      bonds pay over Treasuries. Widening spreads signal credit stress. A
+      critical, must-have series for the run.
+  IG_OAS:
+    body: >
+      ICE BofA US Investment Grade Option-Adjusted Spread — the same idea as
+      HY_OAS but for higher-quality corporate debt; a calmer, slower-moving
+      credit-stress gauge.
+  VIXCLS:
+    body: >
+      CBOE Volatility Index — the market's expected 30-day equity
+      volatility, often called the "fear gauge." Higher VIX = more fear /
+      risk-off, so this scores lower as VIX rises.
+  WALCL:
+    body: >
+      Total assets on the Federal Reserve's balance sheet. A rising balance
+      sheet (QE-like) injects liquidity and scores as supportive; a
+      shrinking one (QT-like) drains it.
+  UMCSENT:
+    body: >
+      University of Michigan Consumer Sentiment Index — a survey-based read
+      on how confident US consumers feel. Higher sentiment = healthier
+      consumer backdrop.
+  WTI:
+    body: >
+      West Texas Intermediate crude oil price — the main US oil benchmark; a
+      broad growth/inflation signal via energy prices.
+  DFF:
+    body: >
+      Effective Federal Funds Rate — the actual traded rate for the Fed's
+      policy target. A higher rate signals tighter monetary policy, scored
+      as a headwind.
+  WRESBAL:
+    body: >
+      Reserve balances banks hold at the Federal Reserve — a direct measure
+      of liquidity the Fed has injected into the banking system. More
+      reserves = looser conditions.
+  ICSA:
+    body: >
+      Initial jobless claims — new US unemployment-insurance filings each
+      week, a fast-moving labor-market check. Rising claims = weakening
+      labor market, scored as a headwind.
+  SPX:
+    body: >
+      S&P 500 — the main US large-cap equity benchmark, and this system's
+      primary risk-on/risk-off reference (used as the regime classifier's
+      benchmark series). A critical, must-have series for the run.
+  NDX:
+    body: >
+      Nasdaq 100 — mega-cap, tech-heavy US equities; tends to lead or lag
+      the SPX depending on whether growth or value is in favor.
+  RUT:
+    body: >
+      Russell 2000 — US small-cap equities; a read on domestic,
+      credit-sensitive risk appetite versus the large-cap SPX/NDX.
+  DAX:
+    body: >
+      Germany's DAX index — the main euro-area equity benchmark, used as a
+      European risk-appetite cross-check against the US indices.
+  GOLD:
+    body: >
+      Spot gold price. Scored here as "higher = broad commodity strength,"
+      though gold can also rise in risk-off, flight-to-safety episodes —
+      worth reading alongside the other Commodities members.
+  COPPER:
+    body: >
+      Copper futures price — "Dr. Copper," a classic industrial-demand and
+      global-growth barometer.
+  EURUSD:
+    body: >
+      Euro/US dollar exchange rate — the world's most-traded FX pair; used
+      here as a cross-check against the broad USD index (DTWEXBGS).
+  US10Y_STOOQ:
+    body: >
+      US 10-year yield sourced from the market-data vendor (Stooq) rather
+      than FRED — a same-day cross-check against DGS10; not double-counted
+      in the module weighting.

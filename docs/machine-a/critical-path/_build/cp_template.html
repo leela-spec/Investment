@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine A critical path</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--fg:#1b1f24;--mut:#5b6572;--line:#dde2e8;--acc:#0f766e;--acc-bg:#e3f4f1;--info:#0b5cad;--info-bg:#e7f0fd;--warn:#9a6700;--warn-bg:#fff4d6;--bad:#b42318;--bad-bg:#fdecea;--ok:#1a7f37;--ok-bg:#e6f4ea;--l1:#0b5cad;--l2:#0f766e;--l3:#9a6700}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#98a2b0;--line:#2d333b;--acc:#4fd1c5;--acc-bg:#0f2a28;--info:#79c0ff;--info-bg:#0f2438;--warn:#e3b341;--warn-bg:#2b2208;--bad:#ff7b72;--bad-bg:#2d1618;--ok:#56d364;--ok-bg:#12261a;--l1:#79c0ff;--l2:#4fd1c5;--l3:#e3b341}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;padding:26px 16px 80px}
+main{max-width:1020px;margin:0 auto}
+a{color:var(--info)}
+h1{font-size:28px;margin:0 0 6px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--mut);margin:38px 0 12px;font-weight:600}
+h3{font-size:16px;margin:0 0 4px}
+p{margin:6px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.badge{display:inline-block;font:600 12px system-ui;padding:1px 9px;border-radius:99px;border:1px solid var(--warn);color:var(--warn);background:var(--warn-bg);margin-right:6px}
+.chip{display:inline-block;font:600 12px system-ui;padding:1px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut);margin-right:4px}
+.chip.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}.chip.wn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn)}.chip.bd{color:var(--bad);background:var(--bad-bg);border-color:var(--bad)}.chip.in{color:var(--info);background:var(--info-bg);border-color:var(--info)}
+.sel{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sel button{font:inherit;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+.sel button b{display:block;font-size:16px}
+.sel button span{font-size:13px;color:var(--mut)}
+.sel button.on{background:var(--acc);border-color:var(--acc)}
+.sel button.on b,.sel button.on span{color:#fff}
+.conn{height:18px;margin:0 0 0 30px;border-left:2px dashed var(--acc)}
+.two{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:start}
+@media (max-width:820px){.two{grid-template-columns:1fr}.sel{grid-template-columns:1fr}}
+.node{display:block;width:100%;text-align:left;font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;margin:0}
+.node.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-bg),0 0 0 3px var(--acc)}
+.node .id{font:700 12px system-ui;color:var(--mut)}
+.node .t{font-weight:600}
+.node .m{font-size:12px;color:var(--mut);margin-top:3px}
+.crit{border-left:5px solid var(--acc)}
+.strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.rb{border:1.5px dashed var(--mut);border-radius:10px;padding:3px 10px;font-size:13px;background:var(--card)}
+.rb.me{border-style:solid;border-color:var(--acc);background:var(--acc-bg);font-weight:600}
+.tree{border-left:2px solid var(--line);margin:8px 0 0 6px;padding-left:14px}
+.out{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+table.f{width:100%;border-collapse:collapse;font-size:14.5px}
+table.f td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+table.f td:first-child{width:130px;color:var(--mut);font-weight:600}
+.operator{background:var(--warn-bg);border:2px solid var(--warn);border-radius:10px;padding:10px 14px;margin:6px 0}
+.operator ol{margin:4px 0 0;padding-left:20px}
+.operator b{color:var(--warn)}
+pre.s{margin:0;white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+table.t{width:100%;border-collapse:collapse;font-size:14.5px}
+table.t th,table.t td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--fg);font:12.5px system-ui,sans-serif}
+svg .m{fill:var(--mut)}
+svg .grid{stroke:var(--line)}
+.note{font-size:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>Machine A critical path</h1>
+<p><span class="badge">[OP-OFFLINE]</span><span class="badge">[NO-OP-DATES]</span><span class="badge">[EST]</span><span class="badge">draft, not yet checked with the owner</span></p>
+<p class="note">Output first: each step starts from the output you can open. Order is proposed, not stored. No OpenProject read or write happened. Follows the Layer 0 critical-path page contract; deviations are listed in <a href="../META-CRITICAL-PATH.okf.md">META-CRITICAL-PATH.okf.md</a>.</p>
+
+<div class="card" id="where"></div>
+
+<h2>1 · Gantt (estimates, no dates in OpenProject)</h2>
+<div class="card"><div id="gantt"></div><p class="note">Bars are the author's estimates in days [EST], laid out by the proposed order. Heavy outline: the longest chain. Time moves right. Colors: <b style="color:var(--l1)">blue Dashboard</b>, <b style="color:var(--l2)">teal Playbook</b>, <b style="color:var(--l3)">amber Real data</b>.</p></div>
+
+<h2>Lines</h2>
+<div class="sel" id="sel"></div>
+
+<h2>2 · Critical path of the selected line</h2>
+<div class="two"><div id="spine"></div><div id="panel" class="card"></div></div>
+
+<h2>Links between steps</h2>
+<div class="card"><table class="t" id="links"></table><p class="note">All links are proposed. None is an OpenProject relation, so none is drawn solid.</p></div>
+
+<h2>3 · Residuals (not on the critical path)</h2>
+<div class="card"><table class="t" id="res"></table></div>
+</main>
+<script>
+/*DATA*/
+const P = D.epics[0].files_pref;
+const $ = id => document.getElementById(id);
+const byId = Object.fromEntries(D.epics.map(e => [e.id, e]));
+const lineColor = {dashboard:"var(--l1)", playbook:"var(--l2)", data:"var(--l3)"};
+const repoChip = s => `<span class="chip ${s==="built"?"ok":s==="partly built"?"wn":"bd"}">${s}</span>`;
+let selLine = "playbook", selEpic = null;
+
+(function where(){
+  const ch = D.chain.join(" → "), days = D.chain.reduce((a,i)=>a+byId[i].est,0);
+  $("where").innerHTML = `<h3>Where we are</h3>
+  <ul style="margin:6px 0 0;padding-left:20px">
+  <li>Machine A works: its arithmetic is verified. Missing: trusted data for 9 of 22 series, a dashboard over time, a direction per module, and the playbook rules.</li>
+  <li>Longest chain: <b>${ch}</b>, about ${days} days [EST], ending with the decision on widening the inputs.</li>
+  <li><b>Not decided yet (2026-12-10):</b> D3 (where sound, neutral and bad begin) and D5 (axes). Steps E3 and E6 wait for them.</li>
+  <li><b>You can act today:</b> E1 (pick the bands, one reply) and E8 (set the FRED key). Next: E4 (run the deep research).</li></ul>`;
+})();
+
+(function gantt(){
+  const rows = [...D.epics].sort((a,b)=>a.start-b.start||a.id.localeCompare(b.id));
+  const L=170, W=720-L, pd=W/D.total, rh=34, H=rows.length*rh+44;
+  let s = `<svg viewBox="0 0 760 ${H}" role="img"><title>Estimated Gantt of the Machine A steps</title>`;
+  for(let d=0; d<=D.total; d+=1){ const x=L+d*pd; s+=`<line class="grid" x1="${x}" y1="22" x2="${x}" y2="${H-8}"/>`; if(d%2===0) s+=`<text class="m" x="${x}" y="14" text-anchor="middle">day ${d}</text>`; }
+  rows.forEach((e,i)=>{
+    const y=30+i*rh, x=L+e.start*pd, w=e.est*pd;
+    s+=`<text x="8" y="${y+15}">${e.id} ${e.title.length>24?e.title.slice(0,23)+"…":e.title}</text>`;
+    s+=`<rect x="${x}" y="${y}" width="${w}" height="20" rx="5" fill="${lineColor[e.line]}" fill-opacity=".22" stroke="${lineColor[e.line]}" stroke-width="${e.critical?3:1.2}" stroke-dasharray="${e.critical?'0':'5 3'}"/>`;
+    s+=`<text x="${x+6}" y="${y+14}" style="font-size:11.5px">${e.est} d [EST]</text>`;
+  });
+  s+="</svg>";
+  $("gantt").innerHTML = s;
+})();
+
+function renderSel(){
+  $("sel").innerHTML = Object.entries(D.lines).map(([k,n])=>{
+    const es = D.epics.filter(e=>e.line===k), withId = es.filter(e=>e.op!=="no Epic yet").length;
+    return `<button class="${k===selLine?"on":""}" data-l="${k}"><b>${n}</b><span>${es.length} steps · ${withId} with an OpenProject id</span></button>`;
+  }).join("");
+  document.querySelectorAll("#sel button").forEach(b=>b.onclick=()=>{selLine=b.dataset.l; selEpic=null; render();});
+}
+function lineEpics(){ return D.epics.filter(e=>e.line===selLine).sort((a,b)=>a.start-b.start||a.id.localeCompare(b.id)); }
+function relText(e){
+  const up = D.links.filter(l=>l.b===e.id).map(l=>l.a), dn = D.links.filter(l=>l.a===e.id).map(l=>l.b);
+  return (up.length?`after ${up.join(", ")}`:"starts now") + (dn.length?` · before ${dn.join(", ")}`:"");
+}
+function renderSpine(){
+  const es = lineEpics(); if(!selEpic) selEpic = es[0].id;
+  let h="";
+  es.forEach((e,i)=>{
+    h+=`<button class="node ${e.id===selEpic?"on":""} ${e.critical?"crit":""}" data-e="${e.id}"><span class="id">${e.id} · ${e.op} · ${e.est} d [EST]</span><div class="t">${e.title}</div><div class="m">${relText(e)}${e.critical?" · critical chain":""}</div></button>`;
+    const nx=es[i+1];
+    if(nx && D.links.some(l=>l.a===e.id&&l.b===nx.id)) h+=`<div class="conn" title="follows, proposed"></div>`; else h+=`<div style="height:10px"></div>`;
+  });
+  $("spine").innerHTML=h;
+  document.querySelectorAll(".node").forEach(b=>b.onclick=()=>{selEpic=b.dataset.e; render();});
+}
+function renderPanel(){
+  const e = byId[selEpic];
+  const ups = D.links.filter(l=>l.b===e.id), dns = D.links.filter(l=>l.a===e.id);
+  const chip = (id,l)=>`<span class="rb" title="${l.kind}, ${l.state}">${id} ${byId[id].title}</span>`;
+  let h = `<h3>${e.id} ${e.title}</h3><p class="note">${e.op} · ${e.est} days [EST] · next action: <b>${e.next}</b></p>`;
+  h += `<div class="strip">${ups.map(l=>chip(l.a,l)).join("")||'<span class="note">no upstream</span>'} <span>→</span> <span class="rb me">${e.id}</span> <span>→</span> ${dns.map(l=>chip(l.b,l)).join("")||'<span class="note">no downstream</span>'}</div>`;
+  h += `<div class="tree"><p><b>Goal.</b> ${e.goal}</p><p><b>Done when.</b> ${e.done_when}</p>`;
+  e.outputs.forEach(o=>{
+    h += `<div class="out"><h3>${o.name}</h3><p><span class="chip in">${o.kind}</span>${repoChip(o.repo)}</p>
+    <div class="operator"><b>YOU, THE OWNER</b><ol>${o.operator.map(x=>`<li>${x}</li>`).join("")}</ol></div>
+    <table class="f"><tr><td>What</td><td>${o.what}</td></tr><tr><td>In plain words</td><td>${o.plain}</td></tr>
+    <tr><td>Files</td><td>${o.files.map(([t,p])=>`<a href="${P+p}">${t}</a>`).join("<br>")}</td></tr>
+    <tr><td>Sample</td><td>${o.sample?`<pre class="s">${o.sample}</pre>`:'<span class="chip bd">sample missing</span>'}</td></tr>
+    <tr><td>Done when</td><td>${o.done}</td></tr><tr><td>Evidence</td><td>${o.evidence}</td></tr></table></div>`;
+  });
+  h += `<p><b>Tasks</b></p><ol style="margin:4px 0 0;padding-left:20px">${e.tasks.map(t=>`<li>${t}</li>`).join("")}</ol></div>`;
+  $("panel").innerHTML = h;
+}
+function renderLinks(){
+  $("links").innerHTML = `<tr><th>From</th><th>To</th><th>Kind</th><th>State</th><th>Why</th></tr>` + D.links.map(l=>`<tr><td>${l.a} ${byId[l.a].title}</td><td>${l.b} ${byId[l.b].title}</td><td>${l.kind}</td><td><span class="chip wn">${l.state}</span></td><td>${l.note}${byId[l.a].line!==byId[l.b].line?' <span class="chip in">cross-line</span>':''}</td></tr>`).join("");
+}
+function renderRes(){
+  $("res").innerHTML = `<tr><th>Item</th><th>Who or when</th><th>File</th></tr>` + D.residuals.map(r=>`<tr><td>${r.t}</td><td>${r.who}</td><td><a href="${P+r.f}">${r.f}</a></td></tr>`).join("");
+}
+function render(){ renderSel(); renderSpine(); renderPanel(); }
+render(); renderLinks(); renderRes();
+</script>
+</body>
+</html>

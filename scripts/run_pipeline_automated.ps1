@@ -83,6 +83,7 @@ if ($SeedOffline) {
 # --- 3. Execute Pipeline with Timing & Log Capture ---
 $StartTime = Get-Date
 $ExecutionSuccess = $false
+$RunDegraded = $false
 $ExitCode = 1
 
 try {
@@ -132,6 +133,8 @@ try {
 
     $allOutput = "=== STDOUT ===`n" + $outBuilder.ToString() + "`n=== STDERR ===`n" + $errBuilder.ToString()
     Set-Content -Path $LogFile -Value $allOutput -Encoding utf8
+    # ipos prints "status=DEGRADED" when series are stale or missing; exit code stays 0.
+    if ($allOutput -match 'status=DEGRADED') { $RunDegraded = $true }
 
     if ($ExitCode -eq 0) {
         $ExecutionSuccess = $true
@@ -166,7 +169,7 @@ $ReportMd = if ($LatestSnapshotDir) { Join-Path $LatestSnapshotDir "report.md" }
 
 $StatusRecord = [ordered]@{
     "last_run_timestamp" = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    "execution_status"   = if ($ExecutionSuccess) { "OK" } else { "FAILED" }
+    "execution_status"   = if (-not $ExecutionSuccess) { "FAILED" } elseif ($RunDegraded) { "DEGRADED" } else { "OK" }
     "exit_code"          = $ExitCode
     "duration_seconds"   = $Duration
     "log_file"           = $LogFile

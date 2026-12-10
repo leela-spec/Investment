@@ -1,0 +1,23 @@
+series_id,name,module,asset_class,frequency,unit,scoring_method,higher_is_better,weight_in_module,module_weight_in_budget,data_state
+T10Y2Y,10y-2y Treasury curve,GrowthRisk,Rates,D,pct,band,True,0.5,0.125,live
+T10Y3M,10y-3m Treasury curve,GrowthRisk,Rates,D,pct,band,True,0.5,0.125,live
+DGS10,10y Treasury yield,RatesLiquidity,Rates,D,pct,zscore,False,0.4,0.125,live
+NFCI,Chicago Fed National Financial Conditions Index,RatesLiquidity,Rates,W,index,zscore,False,0.3,0.125,PLACEHOLDER_frozen_2026-07-17
+DTWEXBGS,Trade-weighted USD (broad),FX,FX,D,index,percentile,False,0.5,0.125,PLACEHOLDER_frozen_2026-07-17
+HY_OAS,US High Yield OAS,Credit,Credit,D,pct,percentile,False,0.5,0.125,PLACEHOLDER_frozen_2026-07-17
+IG_OAS,US Investment Grade OAS,Credit,Credit,D,pct,percentile,False,0.5,0.125,PLACEHOLDER_frozen_2026-07-17
+VIXCLS,CBOE VIX,EquityRisk,Equity,D,index,percentile,False,0.2,0.125,live
+WALCL,Fed balance sheet (total assets),Liquidity,Liquidity,W,usd_millions,zscore,True,0.5,0.125,PLACEHOLDER_frozen_2026-07-17
+UMCSENT,UMich consumer sentiment,Fundamentals,Equity,M,index,percentile,True,0.5,0.125,PLACEHOLDER_frozen_2026-07-17
+WTI,WTI crude oil,Commodities,Commodities,D,usd,percentile,True,0.34,0.125,live
+DFF,Effective Fed Funds rate,RatesLiquidity,Rates,D,pct,zscore,False,0.3,0.125,PLACEHOLDER_frozen_2026-07-17
+WRESBAL,Reserve balances at the Fed,Liquidity,Liquidity,W,usd_millions,zscore,True,0.5,0.125,PLACEHOLDER_frozen_2026-07-17
+ICSA,Initial jobless claims,Fundamentals,Macro,W,count,percentile,False,0.5,0.125,PLACEHOLDER_frozen_2026-07-17
+SPX,S&P 500,EquityRisk,Equity,D,index,percentile,True,0.2,0.125,live
+NDX,Nasdaq 100,EquityRisk,Equity,D,index,percentile,True,0.2,0.125,live
+RUT,Russell 2000,EquityRisk,Equity,D,index,percentile,True,0.2,0.125,live
+DAX,DAX,EquityRisk,Equity,D,index,percentile,True,0.2,0.125,live
+GOLD,Gold (spot),Commodities,Commodities,D,usd,percentile,True,0.33,0.125,live
+COPPER,Copper futures,Commodities,Commodities,D,usd,percentile,True,0.33,0.125,live
+EURUSD,EUR/USD,FX,FX,D,rate,percentile,True,0.5,0.125,live
+US10Y_STOOQ,"US 10y yield (market, Stooq)",RatesLiquidity,Rates,D,pct,zscore,False,0.0,0.125,live

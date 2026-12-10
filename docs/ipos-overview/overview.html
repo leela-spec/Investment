@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPOS overview</title>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--mut:#59636e;--card:#f6f8fa;--line:#d0d7de;--ok-bg:#e6f4ea;--ok:#1a7f37;--bad-bg:#fde8e8;--bad:#c62828;--warn-bg:#fff4d6;--warn:#9a6700;--info-bg:#e7f0fd;--info:#0b5cad}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--card:#161b22;--line:#30363d;--ok-bg:#12261a;--ok:#56d364;--bad-bg:#2d1618;--bad:#ff7b72;--warn-bg:#2b2208;--warn:#e3b341;--info-bg:#0f2438;--info:#79c0ff}}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:24px 16px 64px}
+main{max-width:820px;margin:0 auto}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:19px;margin:42px 0 6px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:22px 0 4px}
+p{margin:6px 0 12px}
+a{color:var(--info)}
+code{font:13px ui-monospace,Consolas,monospace;background:var(--card);padding:1px 5px;border-radius:4px}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font:13px ui-monospace,Consolas,monospace}
+.sub{color:var(--mut);margin:0 0 20px}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:14px 0;background:var(--card)}
+table{border-collapse:collapse;width:100%;margin:10px 0}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top;font-size:15px}
+th{background:var(--card)}
+td.q{width:26%;font-weight:600}
+svg{width:100%;height:auto;display:block;margin:10px 0 4px}
+svg text{fill:var(--fg);font:14px system-ui,sans-serif}
+svg .ts{fill:var(--mut);font-size:12px}
+svg .th{font-weight:600}
+svg .bx{fill:var(--card);stroke:var(--line)}
+svg .ok{fill:var(--ok-bg);stroke:var(--ok)}
+svg .bad{fill:var(--bad-bg);stroke:var(--bad)}
+svg .warn{fill:var(--warn-bg);stroke:var(--warn)}
+svg .info{fill:var(--info-bg);stroke:var(--info)}
+svg rect{stroke-width:1}
+svg .arr{stroke:var(--mut);stroke-width:1.5;fill:none;marker-end:url(#a)}
+.chip{display:inline-block;padding:0 8px;border-radius:10px;font-size:13px;border:1px solid;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.chip.bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.chip.warn{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.cap{color:var(--mut);font-size:14px;margin:0 0 8px}
+ul{padding-left:20px}
+li{margin:3px 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs></svg>
+<main>
+
+<h1>IPOS: what it is, what it does, how to check it</h1>
+<p class="sub">Investment Process OS. Written 2026-12-10. I verified Machine A myself. Machines B and C are described from their code and documents only, and I mark that everywhere. Companion page for Machine A alone: <a href="../machine-a/overview.html">docs/machine-a/overview.html</a>.</p>
+
+<div class="box">
+<b>In one paragraph.</b> IPOS is a private, local weekly routine on your Windows PC. Every Friday it reads 22 market measurements and turns them into one risk number. It reads your broker statements and combines that number with your holdings to propose trims and buys as staged order tickets. It also reads your research emails and transcripts and turns them into alerts. Plain code computes every number. An LLM may only write words afterwards. You place all orders by hand: IPOS never trades.
+</div>
+
+<h2>The flow map</h2>
+<p class="cap">Three machines. A and C feed B. You decide and place orders. Orange means a known problem, gray means not verified by me.</p>
+<svg viewBox="0 0 760 520" role="img"><title>IPOS flow map</title><desc>Inputs feed machines A and C; both feed machine B; outputs go to the owner who places orders by hand</desc>
+<rect class="bx" x="20" y="16" width="220" height="54" rx="8"/><text class="th" x="34" y="38">22 market series</text><text class="ts" x="34" y="56">FRED, Yahoo, US Treasury</text>
+<rect class="bx" x="270" y="16" width="220" height="54" rx="8"/><text class="th" x="284" y="38">Broker statements</text><text class="ts" x="284" y="56">PDF and CSV in data/inbox</text>
+<rect class="bx" x="520" y="16" width="220" height="54" rx="8"/><text class="th" x="534" y="38">Research</text><text class="ts" x="534" y="56">emails (WEB.DE), transcripts</text>
+<line class="arr" x1="130" y1="70" x2="130" y2="108"/>
+<line class="arr" x1="630" y1="70" x2="630" y2="108"/>
+<line class="arr" x1="380" y1="70" x2="380" y2="213"/>
+<rect class="warn" x="20" y="110" width="220" height="66" rx="8"/><text class="th" x="34" y="132">Machine A: market to budget</text><text class="ts" x="34" y="150">score, regime, risk budget</text><text class="ts" x="34" y="166">verified; 9 of 22 inputs fake</text>
+<rect class="bx" x="520" y="110" width="220" height="66" rx="8"/><text class="th" x="534" y="132">Machine C: research alerts</text><text class="ts" x="534" y="150">claims, quotes, watch register</text><text class="ts" x="534" y="166">not verified by me</text>
+<path class="arr" d="M200 176 V245 H268"/>
+<path class="arr" d="M560 176 V245 H492"/>
+<rect class="bx" x="270" y="215" width="220" height="66" rx="8"/><text class="th" x="284" y="237">Machine B: portfolio actions</text><text class="ts" x="284" y="255">holdings, tilts, trim/buy, tickets</text><text class="ts" x="284" y="271">not verified by me</text>
+<line class="arr" x1="60" y1="176" x2="60" y2="336"/>
+<line class="arr" x1="380" y1="281" x2="380" y2="336"/>
+<line class="arr" x1="700" y1="176" x2="700" y2="336"/>
+<rect class="info" x="20" y="338" width="220" height="54" rx="8"/><text class="th" x="34" y="360">Weekly report</text><text class="ts" x="34" y="378">html, md, json, per Friday</text>
+<rect class="info" x="270" y="338" width="220" height="54" rx="8"/><text class="th" x="284" y="360">Action matrix + tickets</text><text class="ts" x="284" y="378">information only</text>
+<rect class="info" x="520" y="338" width="220" height="54" rx="8"/><text class="th" x="534" y="360">Watch register</text><text class="ts" x="534" y="378">data/action_watch_register.json</text>
+<path class="arr" d="M130 392 V440 H268"/>
+<line class="arr" x1="380" y1="392" x2="380" y2="438"/>
+<path class="arr" d="M630 392 V440 H492"/>
+<rect class="ok" x="270" y="440" width="220" height="54" rx="8"/><text class="th" x="284" y="462">You</text><text class="ts" x="284" y="480">decide, place orders by hand</text>
+</svg>
+<p>The weekly run is one command, <a href="../../ipos/run.py"><code>run_weekly</code></a>, in this order: pull, canonical week, score, regime, aggregate (Machine A), then portfolio, macro decision, action matrix, order staging (Machine B), evidence ingest (Machine C), forecast log, contradictions, export. Research emails are fetched separately every 30 minutes.</p>
+
+<h2>What it does well, and what it does not</h2>
+<table>
+<tr><th>Point</th><th>State</th><th>Basis</th></tr>
+<tr><td>Numbers come from code, not an LLM</td><td><span class="chip ok">verified</span></td><td>narration runs after the snapshot is built (<a href="../../ipos/ai/bundle.py"><code>bundle.py</code></a>); I reproduced scores, budget and regime by hand</td></tr>
+<tr><td>Scoring and aggregation are small and readable</td><td><span class="chip ok">verified</span></td><td>about 1,700 lines for Machine A; see <a href="../machine-a/findings.md#evidence-ledger">evidence ledger</a></td></tr>
+<tr><td>Test suite</td><td><span class="chip ok">verified</span></td><td>294 of 298 pass on 2026-12-10; 4 fail on missing packages outside Machine A</td></tr>
+<tr><td>Email research poller runs by itself</td><td><span class="chip ok">observed</span></td><td><a href="../../data/exports/email_fetch_status.json"><code>email_fetch_status.json</code></a>: last run 2026-12-10 14:30 UTC, success, 0 new</td></tr>
+<tr><td>Never trades, tickets are manual</td><td><span class="chip warn">by design, not tested by me</span></td><td>rule in <a href="../../AGENTS.md"><code>AGENTS.md</code></a>; Machine B is unverified</td></tr>
+<tr><td>13 of 22 market inputs are real</td><td><span class="chip ok">verified</span></td><td>DGS10 and the S&amp;P 500 against FRED and Yahoo</td></tr>
+<tr><td>9 of 22 market inputs are fake placeholders</td><td><span class="chip bad">problem</span></td><td>frozen at 2026-07-17; 51% of the budget's weight; needs the FRED key</td></tr>
+<tr><td>Regime scaler (0.5 in CHOPPY) adds value</td><td><span class="chip bad">not shown</span></td><td>backtest: no better than a fixed half position</td></tr>
+<tr><td>Portfolio data is current</td><td><span class="chip bad">stale</span></td><td>both broker files are 76 days old; the report itself warns</td></tr>
+<tr><td>Machine B and C results are correct</td><td><span class="chip warn">unknown</span></td><td>never checked by me; earlier "PASS" claims come from AI auditors</td></tr>
+<tr><td>Amount of paperwork</td><td><span class="chip warn">heavy</span></td><td>about 8,500 lines of handovers and plans against about 1,700 lines of Machine A code</td></tr>
+</table>
+
+<h2>Machine A: market data to risk budget</h2>
+<p><span class="chip warn">verified, with 9 fake inputs</span> Full story: <a href="../machine-a/spec.md">spec</a>, <a href="../machine-a/findings.md">findings</a>, <a href="../machine-a/overview.html">pictures</a>.</p>
+<table>
+<tr><td class="q">In</td><td><a href="../../configs/registry.yaml">configs/registry.yaml</a> (the 22 series); free sources; <code>FRED_API_KEY</code> set by you; archive <code>data/archive/</code></td></tr>
+<tr><td class="q">Process</td><td><a href="../../ipos/etl/pull.py">pull.py</a>, <a href="../../ipos/etl/base.py">base.py</a>, <a href="../../ipos/etl/fred.py">fred.py</a>, <a href="../../ipos/etl/yahoo.py">yahoo.py</a>, <a href="../../ipos/etl/ustreasury.py">ustreasury.py</a> then <a href="../../ipos/transforms/run.py">transforms/run.py</a>, <a href="../../ipos/transforms/scoring.py">scoring.py</a> then <a href="../../ipos/aggregate/modules.py">modules.py</a>, <a href="../../ipos/aggregate/regime.py">regime.py</a>, <a href="../../ipos/aggregate/contradictions.py">contradictions.py</a>; weights in <a href="../../configs/weights.yaml">weights.yaml</a></td></tr>
+<tr><td class="q">Out</td><td><a href="../../data/exports/snapshots/2026-12-04/snapshot.json">snapshot.json</a>, <a href="../../data/exports/snapshots/2026-12-04/report.md">report.md</a>, <a href="../../data/exports/snapshots/2026-12-04/report.html">report.html</a>, <a href="../../data/exports/latest.html">latest.html</a>, <a href="../../data/exports/automation_status.json">automation_status.json</a>, <a href="../../logs/scheduled/run_2026-12-05.log">run log</a>; database <code>data/warehouse.duckdb</code></td></tr>
+<tr><td class="q">Schedule</td><td><a href="../../scripts/register_scheduler.ps1">register_scheduler.ps1</a>, <a href="../../scripts/run_pipeline_automated.ps1">run_pipeline_automated.ps1</a> (Saturdays 06:00 per <a href="../../PROJECT_STATE.md">PROJECT_STATE.md</a>)</td></tr>
+</table>
+
+<h2>Machine B: portfolio actions</h2>
+<p><span class="chip warn">not verified by me</span> Described from code and <a href="../../PROJECT_STATE.md">PROJECT_STATE.md</a>. Its own check list: <a href="../../HANDOVER_VERIFY_B_PORTFOLIO_ACTIONS_2026-12-07.md">HANDOVER_VERIFY_B</a>.</p>
+<table>
+<tr><td class="q">In</td><td>Machine A's budget, regime and tilts; broker files in <code>data/inbox/</code> (one PDF statement and one CSV export, both dated 2026-09-25; file names not shown on this public page); research alerts from the register; <a href="../../configs/portfolio_mapping.yaml">portfolio_mapping.yaml</a> (sectors and brokers)</td></tr>
+<tr><td class="q">Process</td><td><a href="../../ipos/etl/portfolio_csv.py">portfolio_csv.py</a> (read holdings), <a href="../../ipos/portfolio/pp_adapter.py">pp_adapter.py</a> and <a href="../../ipos/portfolio/accounting.py">accounting.py</a> (replay trades), <a href="../../ipos/aggregate/portfolio.py">aggregate/portfolio.py</a>, <a href="../../ipos/portfolio/decision.py">decision.py</a> (sector tilts, gating), <a href="../../ipos/portfolio/returns.py">returns.py</a> and <a href="../../ipos/portfolio/optimizer.py">optimizer.py</a> (risk parity), <a href="../../ipos/portfolio/action_matrix.py">action_matrix.py</a> (TRIM, BUY, HOLD), <a href="../../ipos/portfolio/order_staging.py">order_staging.py</a> (tickets)</td></tr>
+<tr><td class="q">Out</td><td>the Portfolio, Decision and Action Matrix sections in the weekly <a href="../../data/exports/snapshots/2026-12-04/report.md">report.md</a> and <a href="../../data/exports/snapshots/2026-12-04/snapshot.json">snapshot.json</a>; staged tickets for manual entry</td></tr>
+<tr><td class="q">Watch</td><td>holdings are 76 days old, so every action in the latest report is computed on an old portfolio</td></tr>
+</table>
+
+<h2>Machine C: research alerts</h2>
+<p><span class="chip warn">not verified by me</span> Described from code and docs. Its own check list: <a href="../../HANDOVER_VERIFY_C_RESEARCH_ALERTS_2026-12-07.md">HANDOVER_VERIFY_C</a>.</p>
+<table>
+<tr><td class="q">In</td><td><a href="../../configs/research_sources.yaml">research_sources.yaml</a> (approved senders and topics); WEB.DE mailbox; files in <a href="../../data/inbox/research/">data/inbox/research/</a>; reading material in <code>Sources/</code> (read-only)</td></tr>
+<tr><td class="q">Process</td><td><a href="../../scripts/fetch_research_emails.py">fetch_research_emails.py</a> (every 30 min via <a href="../../scripts/register_email_scheduler.ps1">register_email_scheduler.ps1</a>), <a href="../../ipos/evidence/email_adapter.py">email_adapter.py</a>, <a href="../../ipos/evidence/ingest.py">ingest.py</a>, <a href="../../ipos/evidence/claims.py">claims.py</a> (quote grounding), <a href="../../ipos/evidence/document_adapter.py">document_adapter.py</a>, <a href="../../ipos/evidence/ttk_adapter.py">ttk_adapter.py</a>, <a href="../../ipos/evidence/register.py">register.py</a>, <a href="../../ipos/evidence/schemas.py">schemas.py</a></td></tr>
+<tr><td class="q">Out</td><td><a href="../../data/action_watch_register.json">action_watch_register.json</a> (7 items, last updated 2026-11-06), receipts in <code>data/inbox/research/.ingested/</code>, <a href="../../data/exports/email_fetch_status.json">email_fetch_status.json</a>, <a href="../../logs/email_fetch/">logs/email_fetch/</a></td></tr>
+<tr><td class="q">Used by</td><td>Machine B reads the register in <a href="../../ipos/portfolio/decision.py">decision.py</a>; a read error there is swallowed and treated as "no alerts" (noted in the earlier handover, not fixed)</td></tr>
+</table>
+
+<h2>Check it yourself, read-only</h2>
+<p>One script prints which of the 22 series are stale, how old your broker files are, the register size and the last runs. It changes nothing.</p>
+<pre>.venv\Scripts\python.exe -I docs\ipos-overview\check_freshness.py</pre>
+<p>Script: <a href="check_freshness.py">check_freshness.py</a>. Its output on 2026-12-10: 9 of 22 series stale (the same 9), both broker files 76 days old, register 7 items, email poller healthy, last weekly run 2026-12-05 with status OK (that was before the honest-status fix; the next run is the first test of it).</p>
+<p>Other checks, by eye:</p>
+<ul>
+<li>Open <a href="../../data/exports/latest.html">latest.html</a> and look for the "Degraded run" line and the "Portfolio CSV is N days old" warning.</li>
+<li>Compare any value in <a href="../../data/exports/snapshots/2026-12-04/report.md">report.md</a> with FRED (<code>fred.stlouisfed.org/series/DGS10</code>) or Yahoo.</li>
+<li>Read <a href="../../configs/weights.yaml">weights.yaml</a> and <code>RISK_SCALER</code> in <a href="../../ipos/aggregate/regime.py">regime.py</a>: these are the two judgement calls that you never signed off.</li>
+</ul>
+
+<h2>What decides what next</h2>
+<ul>
+<li>The FRED key, which only you set. It fixes 9 of 22 inputs. See <a href="../machine-a/findings.md#open-questions">open questions QA-A1 to QA-A5</a>.</li>
+<li>Fresh broker exports, so Machine B works on today's holdings.</li>
+<li>Verification of B and C with the same template as A, when you have time.</li>
+</ul>
+
+</main>
+</body>
+</html>

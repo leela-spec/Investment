@@ -17,6 +17,8 @@
 - Active Research Intake Product Handover: `HANDOVER_RESEARCH_INTAKE_BOOTSTRAP.md`
 - WEB.DE Research Email Integration Handover: `HANDOVER_WEB_DE_EMAIL_INTEGRATION.md`
 - Chart-Line and Playbook-Rule Alerts Handover: `HANDOVER_CHART_ALERTS_CONTINUATION_2026-12-09.md` (specs in `05_blueprint/specs/chart-alerts/`)
+- Machine A (market data to risk budget) Continuation Handover: `HANDOVER_MACHINE_A_CONTINUATION_2026-12-10.md`; critical path `docs/machine-a/critical-path/index.md`; dashboard reasoning `docs/machine-a/dashboard/index.md`; evidence `docs/machine-a/findings.md`
+- Old and superseded files cleanup (for another AI): `HANDOVER_ARCHIVE_SUPERSEDED_2026-12-10.md` (index of kept files: `archive/README.md`)
 - Approved Research Sources Mandate: `configs/research_sources.yaml`
 - Machine Orchestration State: `orchestration/state.yaml` (then read only its active packet)
 - OpenProject API Skill: global `openproject` skill; canonical source `C:/GitDev/agent-skills/skills/openproject/SKILL.md` (never vendor it; private API v3 only; never browser automation)
@@ -35,5 +37,6 @@
 - Raw Sources: `Sources/` is read-only input material; do not mutate directly.
 - Canonical Branch: `main` (commit directly; no feature branches).
 - Governing Axiom: *Code computes everything numeric; the LLM only narrates.*
+- Public Repository (2026-12-10): `leela-spec/Investment` on GitHub is PUBLIC. A push publishes. Never commit account or depot numbers, broker file names, holdings, amounts, e-mail contents or credentials. `data/` stays git-ignored.
 - No Automated Trading (owner rule, 2026-12-09): IPOS never buys, sells or sends an order. Only the owner places trades, by hand at the broker. Alerts, signals and order tickets are information only; never build broker order routing, auto-execution or a trading bot.
 - Infrastructure Sovereignty & Single Edge Security: IPOS code, policies, and investment logic remain 100% sovereign and local. Supporting container services (Karakeep, Activepieces) run in a unified, lean Docker environment sharing a single internal network and single Edge Gateway (Nginx/Caddy) to eliminate memory bloat and port friction. Do not invent artificial subnets or duplicate database containers on the local workstation.

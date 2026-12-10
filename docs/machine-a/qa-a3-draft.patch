@@ -1,0 +1,18 @@
+DRAFT, NOT APPLIED (QA-A3). Policy change: a critical series that is only replayed from archive
+counts as missing, so the run ends FAILED_ATTEMPT and keeps the last good snapshot.
+Side effect: until the FRED key is set, HY_OAS (critical) would stop every weekly run.
+
+--- a/ipos/run.py
++++ b/ipos/run.py
+@@ -99,7 +99,9 @@
+         result.synthetic = any(r.synthetic for r in reports)
+         result.stale = sorted(r.series_id for r in reports if r.stale and not r.missing)
+         result.missing = sorted(r.series_id for r in reports if r.missing)
+-        result.critical_missing = sorted(r.series_id for r in reports if r.missing and r.critical)
++        # A critical series served only from an archive replay is not a current value.
++        result.critical_missing = sorted(
++            r.series_id for r in reports if r.critical and (r.missing or r.from_archive)
++        )
+         result.stages["pull"] = {
+             "series": len(reports), "missing": len(result.missing),
+             "critical_missing": len(result.critical_missing), "stale": len(result.stale),

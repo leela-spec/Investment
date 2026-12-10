@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision D3: sound, neutral, bad</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--fg:#1b1f24;--mut:#5b6572;--line:#dde2e8;--adv:#c2410c;--adv-bg:#fdeee3;--neu:#6b7280;--neu-bg:#eceef1;--sup:#0f766e;--sup-bg:#e3f4f1;--info:#0b5cad;--info-bg:#e7f0fd;--warn:#9a6700;--warn-bg:#fff4d6}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#98a2b0;--line:#2d333b;--adv:#fb923c;--adv-bg:#33200f;--neu:#9ca3af;--neu-bg:#222831;--sup:#4fd1c5;--sup-bg:#0f2a28;--info:#79c0ff;--info-bg:#0f2438;--warn:#e3b341;--warn-bg:#2b2208}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;padding:28px 16px 72px}
+main{max-width:900px;margin:0 auto}
+a{color:var(--info)}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--mut);margin:40px 0 12px;font-weight:600}
+p{margin:6px 0 10px}
+.lead{font-size:18px;color:var(--mut);max-width:740px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.rec{border-left:5px solid var(--sup)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 9px;border-radius:99px;border:1px solid var(--info);color:var(--info);background:var(--info-bg)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+td.n{text-align:center}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--fg);font:13px system-ui,sans-serif}
+svg .ts{fill:var(--mut);font-size:12px}
+svg .th{font-weight:600}
+svg .adv{fill:var(--adv-bg)}svg .neu{fill:var(--neu-bg)}svg .sup{fill:var(--sup-bg)}
+svg .badv{fill:var(--adv)}svg .bneu{fill:var(--neu)}svg .bsup{fill:var(--sup)}
+svg .dot{fill:var(--info);stroke:var(--card);stroke-width:2}
+svg .ln{stroke:var(--mut);stroke-width:1;stroke-dasharray:4 3}
+svg .ln2{stroke:var(--warn);stroke-width:1.5}
+.note{font-size:14px;color:var(--mut)}
+code{font:13px ui-monospace,Consolas,monospace;background:var(--neu-bg);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Decision D3: where do "sound", "neutral" and "bad" begin?</h1>
+<p class="lead">Every module and input has a score from 0 to 100. D3 decides the two cut points that turn a score into a plain label. This page shows the options on your real numbers, so you can pick.</p>
+
+<div class="card">
+<p><span class="tag">Why this is a decision</span></p>
+<p>The cut points decide how many areas look sound or bad. They shape every view of the dashboard. The earlier plan has no traffic lights, so the bands are drawn as soft shading with a label, not as red, amber and green.</p>
+<p class="note">The default I listed earlier was "60 and above supportive, 40 to 60 neutral, below 40 adverse". It was only listed in <a href="task-spec.md#operator-decisions">task-spec.md</a> and <a href="dashboard/05-decisions.md">dashboard/05-decisions.md</a>, never shown. This is the first picture of it.</p>
+</div>
+
+<h2>1. How the 8 module scores are spread (240 weeks, 2,020 module-weeks)</h2>
+<div class="card">
+<svg viewBox="0 0 760 270" role="img"><title>Distribution of module scores</title><desc>Histogram of module scores in ten bins from 0 to 100, with the 40 and 60 cut points shaded</desc>
+<rect class="adv" x="60" y="10" width="256" height="190"/><rect class="neu" x="316" y="10" width="128" height="190"/><rect class="sup" x="444" y="10" width="256" height="190"/>
+<g id="h1"></g>
+<line x1="60" y1="200" x2="700" y2="200" stroke="var(--line)"/>
+<text class="ts" x="60" y="218" text-anchor="middle">0</text><text class="ts" x="188" y="218" text-anchor="middle">20</text><text class="ts" x="316" y="218" text-anchor="middle">40</text><text class="ts" x="444" y="218" text-anchor="middle">60</text><text class="ts" x="572" y="218" text-anchor="middle">80</text><text class="ts" x="700" y="218" text-anchor="middle">100</text>
+<text class="th" x="188" y="246" text-anchor="middle" style="fill:var(--adv)">below 40: 31% of module-weeks</text><text class="th" x="380" y="246" text-anchor="middle">40 to 60: 33%</text><text class="th" x="572" y="246" text-anchor="middle" style="fill:var(--sup)">60 and above: 36%</text>
+</svg>
+<p class="note">The scores use the whole 0 to 100 range, so 40 and 60 split the weeks into three roughly equal groups. That makes the default a fair cut for modules and inputs. Weeks of the 9 placeholder inputs are included.</p>
+</div>
+
+<h2>2. Four options on today's 8 modules (2026-12-04)</h2>
+<div class="card">
+<svg viewBox="0 0 760 420" role="img"><title>Four band options with today's modules</title><desc>Four rows. Each shows the 0 to 100 scale split by one pair of cut points, with the eight module scores as dots</desc>
+<g id="rows"></g>
+</svg>
+<table style="margin-top:10px">
+<tr><th>Option</th><th>Cut points</th><th class="n">Today: bad / neutral / sound</th><th class="n">All weeks: bad / neutral / sound</th><th>Character</th></tr>
+<tr><td><b>A</b> (default)</td><td>40 and 60</td><td class="n">1 / 4 / 3</td><td class="n">31% / 33% / 36%</td><td>balanced, three similar groups</td></tr>
+<tr><td><b>B</b></td><td>35 and 65</td><td class="n">1 / 5 / 2</td><td class="n">27% / 43% / 30%</td><td>stricter: only clear cases get a label</td></tr>
+<tr><td><b>C</b></td><td>45 and 55</td><td class="n">2 / 2 / 4</td><td class="n">37% / 18% / 45%</td><td>sensitive: little is neutral, labels flip often</td></tr>
+<tr><td><b>D</b></td><td>30 and 70</td><td class="n">1 / 5 / 2</td><td class="n">20% / 59% / 21%</td><td>only extremes; most weeks look neutral</td></tr>
+</table>
+<p class="note">Today with A: bad = RatesLiquidity (28). Neutral = FX (41), Credit (47), Fundamentals (49), GrowthRisk (58). Sound = Liquidity (65), EquityRisk (71), Commodities (71). The 22 inputs today split 6 / 6 / 10 under A.</p>
+</div>
+
+<h2>3. The one place the default does not work: the combined risk budget</h2>
+<div class="card">
+<svg viewBox="0 0 760 270" role="img"><title>Distribution of the base risk budget</title><desc>Histogram of the weekly base risk budget in nine bins of five points from 25 to 70, with the 40 and 60 cut points and the own-history quartile lines</desc>
+<rect class="adv" x="60" y="10" width="140" height="190" style="opacity:.6"/><rect class="sup" x="480" y="10" width="220" height="190" style="opacity:.6"/>
+<g id="h2"></g>
+<line x1="60" y1="200" x2="700" y2="200" stroke="var(--line)"/>
+<text class="ts" x="60" y="218" text-anchor="middle">25</text><text class="ts" x="188" y="218" text-anchor="middle">35</text><text class="ts" x="316" y="218" text-anchor="middle">45</text><text class="ts" x="444" y="218" text-anchor="middle">55</text><text class="ts" x="572" y="218" text-anchor="middle">65</text><text class="ts" x="700" y="218" text-anchor="middle">75</text>
+<line class="ln" x1="252" y1="10" x2="252" y2="200"/><text class="ts" x="252" y="246" text-anchor="middle">40</text>
+<line class="ln" x1="492" y1="10" x2="492" y2="200"/><text class="ts" x="492" y="246" text-anchor="middle">60</text>
+<line class="ln2" x1="342" y1="10" x2="342" y2="200"/><text class="th" x="342" y="262" text-anchor="middle" style="fill:var(--warn)">46.5</text>
+<line class="ln2" x1="448" y1="10" x2="448" y2="200"/><text class="th" x="448" y="262" text-anchor="middle" style="fill:var(--warn)">56.2</text>
+</svg>
+<p>The risk budget is the average of 8 modules, so it clusters around 50 (range 28 to 68, middle half 46.5 to 56.2). With 40 and 60, <b>87% of all weeks would read "neutral"</b> and the label would almost never move. Today's base budget is 53.9.</p>
+<p class="note">Dashed lines: 40 and 60. Solid amber lines: the lower and upper quarter of the budget's own history (46.5 and 56.2). Weeks of placeholder inputs are included.</p>
+</div>
+
+<h2>My recommendation</h2>
+<div class="card rec">
+<p><b>For modules and inputs, use A: 40 and 60.</b> It splits the real weeks into three similar groups and matches how the scores were built.</p>
+<p><b>For the combined risk budget, show it against its own history</b>: lower quarter, middle half, upper quarter (today about 46.5 and 56.2, recomputed when history grows). The 40 and 60 cut points would hide every change.</p>
+<p>The bands are shading and a text label with the number, never a red, amber or green light.</p>
+</div>
+
+<h2>How to answer</h2>
+<div class="card">
+<p>Reply with two words, for example <code>D3: A, budget own-history</code>. Silence keeps these two defaults. I record your answer in <a href="dashboard/05-decisions.md">dashboard/05-decisions.md</a> (open item D3 becomes a made decision).</p>
+<p class="note">Limits: the history is 240 weeks and includes weeks that rest on the 9 placeholder inputs. When the FRED key is set, I rerun these numbers; the cut points can then be revisited.</p>
+</div>
+
+</main>
+<script>
+const mods=[["Rates",28.0],["FX",41.0],["Credit",47.4],["Fund.",49.4],["Growth",57.5],["Liquid.",64.9],["Equity",71.2],["Commod.",71.4]];
+const opts=[["A",40,60],["B",35,65],["C",45,55],["D",30,70]];
+const X0=140,W=560,ns="http://www.w3.org/2000/svg";
+const g=document.getElementById("rows");
+function el(n,a,t){const e=document.createElementNS(ns,n);for(const k in a)e.setAttribute(k,a[k]);if(t!==undefined)e.textContent=t;g.appendChild(e);return e;}
+
+function bars(id,counts,x0,bw,step,base,hmax){const g=document.getElementById(id),mx=Math.max(...counts);
+  counts.forEach((c,i)=>{const h=Math.max(2,c*hmax/mx),x=x0+i*step;
+    const r=document.createElementNS(ns,"rect");r.setAttribute("x",x);r.setAttribute("y",base-h);r.setAttribute("width",bw);r.setAttribute("height",h);r.setAttribute("class","bneu");g.appendChild(r);
+    const t=document.createElementNS(ns,"text");t.setAttribute("x",x+bw/2);t.setAttribute("y",base-h-6);t.setAttribute("text-anchor","middle");t.setAttribute("class","ts");t.textContent=c;g.appendChild(t);});}
+bars("h1",[55,97,246,238,301,356,300,165,170,92],66,52,64,200,170);
+bars("h2",[2,6,3,29,63,58,58,16,5],66,58,64,200,170);
+opts.forEach((o,i)=>{
+  const y=i*100+10, x=v=>X0+W*v/100;
+  el("text",{x:20,y:y+44,class:"th"},"Option "+o[0]);
+  el("text",{x:20,y:y+60,class:"ts"},o[1]+" / "+o[2]);
+  el("rect",{x:x(0),y:y+20,width:x(o[1])-x(0),height:40,class:"adv"});
+  el("rect",{x:x(o[1]),y:y+20,width:x(o[2])-x(o[1]),height:40,class:"neu"});
+  el("rect",{x:x(o[2]),y:y+20,width:x(100)-x(o[2]),height:40,class:"sup"});
+  mods.forEach((m,j)=>{
+    el("circle",{cx:x(m[1]),cy:y+40,r:5,class:"dot"});
+    const up=j%2===0;
+    el("text",{x:x(m[1]),y:up?y+14:(j===7?y+93:y+78),"text-anchor":"middle",class:"ts"},m[0]);
+  });
+  if(i===0){el("text",{x:x(0),y:y+92,class:"ts"},"0");el("text",{x:x(100),y:y+92,class:"ts","text-anchor":"end"},"100");}
+});
+</script>
+</body>
+</html>

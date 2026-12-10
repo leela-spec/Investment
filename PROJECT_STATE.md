@@ -5,7 +5,7 @@
 > It answers: What is this? Where are we? Which plan is active? What happens next? Where is everything?
 > **Hard rule:** update this file at the end of every working session (checklist at the bottom). It supersedes `For next chat.md` (old handover, kept for history).
 
-**Last updated:** 2026-11-05 · **Updated by:** WEB.DE Email Research Intake Engine & 30m Scheduler Integration · **Branch of record:** `main` (direct commits only — no long-lived work branches)
+**Last updated:** 2026-12-10 · **Updated by:** Machine A review (documents only; earlier sections below date from 2026-11-05) · **Branch of record:** `main` (direct commits only — no long-lived work branches)
 
 **BMAD verification checkpoint (2026-11-05):** Stage 1 and Stage 2 workflows validated by the operator; their data-freshness and accounting gaps remain open in `logs/BMAD_STAGE_01_2026-11-04.txt` and `logs/BMAD_STAGE_02_2026-11-05.json`. Stage 3 confirms active numeric scoring and module aggregation, but the weekly pipeline does not call the standalone 126-rule advisor. Its 44-step checklist contains 37 unconditional passes; an empty-input diagnostic passes 39 steps. Explicit mappings to canonical seminar rule/process IDs and empirical confidence calibration are not established. Existing scoring tests: 11 passed; golden snapshot test: 1 passed. Evidence: `logs/BMAD_STAGE_03_2026-11-05.json`. Stage 3 operator validation is pending; stages 4–8 remain unverified. No product implementation or OpenProject mutation performed.
 
@@ -14,6 +14,7 @@
 > Cross-stack architecture aligned: World 1 (Rebuild), World 2 (Consolidated WSL2 Apex engine & shared Postgres), and World 3 (Legacy Master Plan IP).
 > Active product map: RI-11 supersedes the assumption that M07/Karakeep is required. Research externally established, free or very-cheap source-to-investment-claim tooling before any further custody or intake integration. Prior media/TTK fixtures are evaluation inputs only; existing IPOS outputs are not proof. See [`orchestration/work/RI-11.yaml`](orchestration/work/RI-11.yaml).
 > Orchestrator start: read [`orchestration/state.yaml`](orchestration/state.yaml), then only the active work packet referenced there.
+> **Machine A (market data to risk budget), 2026-12-10:** verified by hand; 9 of 22 inputs are frozen placeholders until the FRED key is set; the 126 advisor rules are not wired into the weekly run; decisions D1 to D6 (including D3, the sound/neutral/bad bands) are undecided. Resume with [`HANDOVER_MACHINE_A_CONTINUATION_2026-12-10.md`](HANDOVER_MACHINE_A_CONTINUATION_2026-12-10.md); critical path in [`docs/machine-a/critical-path/index.md`](docs/machine-a/critical-path/index.md). The "synthetic-leak purged" line in the table below is not true for these 9 inputs; see [`docs/machine-a/findings.md`](docs/machine-a/findings.md).
 
 
 

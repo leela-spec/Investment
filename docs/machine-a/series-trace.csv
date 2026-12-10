@@ -1,0 +1,23 @@
+series_id,module,stance_dim,weight_in_module,critical,seminar_provenance,playbook_refs,advisor_rule_mentions,advisor_wired_into_weekly_run,data_state,read_by_machine_B_via_stance
+T10Y2Y,GrowthRisk,growth,0.5,True,rates_yield_curve_us_10y_minus_2y_t10y2y,none,8,no,live,yes
+T10Y3M,GrowthRisk,growth,0.5,False,rates_yield_curve_us_10y_minus_3m,none,3,no,live,yes
+DGS10,RatesLiquidity,duration,0.4,False,none,none,1,no,live,yes
+NFCI,RatesLiquidity,duration,0.3,False,none,none,5,no,frozen_2026-07-17,yes
+DTWEXBGS,FX,usd,0.5,False,none,none,9,no,frozen_2026-07-17,yes
+HY_OAS,Credit,credit,0.5,True,none,SENTIMENT_POSITIONING,19,no,frozen_2026-07-17,yes
+IG_OAS,Credit,credit,0.5,False,none,SENTIMENT_POSITIONING,6,no,frozen_2026-07-17,yes
+VIXCLS,EquityRisk,equity,0.2,False,none,MARKET_CONDITIONS+SENTIMENT_POSITIONING,6,no,live,yes
+WALCL,Liquidity,liquidity,0.5,False,liquidity_fed_balance_sheet_total_assets_walcl,none,5,no,frozen_2026-07-17,no (budget and confidence only)
+UMCSENT,Fundamentals,fundamentals,0.5,False,macro_consumer_sentiment_university_of_michigan,none,4,no,frozen_2026-07-17,no (budget and confidence only)
+WTI,Commodities,commodities,0.34,False,none,none,3,no,live,yes
+DFF,RatesLiquidity,duration,0.3,False,none,none,2,no,frozen_2026-07-17,yes
+WRESBAL,Liquidity,liquidity,0.5,False,none,none,2,no,frozen_2026-07-17,no (budget and confidence only)
+ICSA,Fundamentals,fundamentals,0.5,False,none,none,2,no,frozen_2026-07-17,no (budget and confidence only)
+SPX,EquityRisk,equity,0.2,True,none,MARKET_CONDITIONS+SENTIMENT_POSITIONING,10,no,live,yes
+NDX,EquityRisk,equity,0.2,False,none,MARKET_CONDITIONS+SENTIMENT_POSITIONING,0,no,live,yes
+RUT,EquityRisk,equity,0.2,False,none,MARKET_CONDITIONS+SENTIMENT_POSITIONING,2,no,live,yes
+DAX,EquityRisk,equity,0.2,False,none,MARKET_CONDITIONS+SENTIMENT_POSITIONING,2,no,live,yes
+GOLD,Commodities,commodities,0.33,False,none,none,3,no,live,yes
+COPPER,Commodities,commodities,0.33,False,none,none,6,no,live,yes
+EURUSD,FX,usd,0.5,False,none,none,3,no,live,yes
+US10Y_STOOQ,RatesLiquidity,duration,0.0,False,none,none,2,no,live,yes
