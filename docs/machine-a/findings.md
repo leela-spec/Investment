@@ -19,7 +19,7 @@ Each row needs the owner's answer. None is decided here.
 
 | ID | Question | Why it matters | Options |
 |---|---|---|---|
-| QA-A1 | How do the 9 frozen series become real? | 51% of the base budget's weight rests on them (E5) | (a) the owner sets a free `FRED_API_KEY` and re-runs; (b) code refuses to replay a synthetic archive; (c) accept as is |
+| QA-A1 | How do the 9 frozen series become real? | 51% of the base budget's weight rests on them (E5) | (a) the owner sets a free `FRED_API_KEY` and re-runs; (b) code refuses to replay a synthetic archive; (c) accept as is. Owner's answer 2026-12-08: (c) accept for now; revisit when the key is set |
 | QA-A2 | Should `automation_status.json` say DEGRADED? | the owner reads OK while the run says DEGRADED (E3) | smallest change: status DEGRADED when the stale count is above 0 |
 | QA-A3 | Should the fail-safe also stop a run whose critical series is only replayed from archive? | HY_OAS is critical and still passed (E4) | treat archive replay older than the staleness limit as missing for critical series |
 | QA-A4 | Are 8 equal module weights what the owner wants? | `configs/weights.yaml:2` says "Equal weights in Phase 1; tune in Phase 2" and no tuning is recorded | keep, or the owner sets weights |
