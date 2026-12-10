@@ -1,0 +1,41 @@
+# indicator_universe.yaml -- TRACK (05_blueprint/specs/chart-alerts/indicator-and-macro-tracking.md section 2.1).
+# One row per series of configs/registry.yaml, exactly 1:1 (R-TRACK-01): a registry series without a row, or a row without a
+# registry series, aborts the TRACK step with F-TRACK-01. Name, frequency, Yahoo symbol and observation legs are read from
+# the registry and are NOT copied here (R-TRACK-02).
+#
+# Fields (strict; an unknown key aborts the load):
+#   series_id      registry series_id
+#   kind           price | level | rate | spread | index   (decides the rule exclusions, section 3.7)
+#   data           ohlc (Yahoo-fed) | close (observation series; volume is never assumed)
+#   calendar       XNYS | XETR | WEEKDAYS for a Yahoo-fed series, null for an observation series
+#   exclude_rules  catalogue rule ids this series never gets (may be empty)
+#
+# `covered` (Yahoo symbol already in alert_universe.yaml, e.g. DAX = ^GDAXI) is derived at load, never written here.
+# No holdings, order, size or cash field anywhere.
+
+indicators:
+  # --- class a: Yahoo-fed, OHLC (futures and ^VIX use XNYS; spot FX uses WEEKDAYS: W1 calendar check, see the RUN-15-W1 report) ---
+  - {series_id: SPX,         kind: price, data: ohlc,  calendar: XNYS, exclude_rules: []}
+  - {series_id: NDX,         kind: price, data: ohlc,  calendar: XNYS, exclude_rules: []}
+  - {series_id: RUT,         kind: price, data: ohlc,  calendar: XNYS, exclude_rules: []}
+  - {series_id: DAX,         kind: price, data: ohlc,  calendar: XETR, exclude_rules: []}   # covered: its rules stay SYMBOL_RULE
+  - {series_id: GOLD,        kind: price, data: ohlc,  calendar: XNYS, exclude_rules: []}
+  - {series_id: COPPER,      kind: price, data: ohlc,  calendar: XNYS, exclude_rules: []}
+  - {series_id: WTI,         kind: price, data: ohlc,  calendar: XNYS, exclude_rules: []}   # Yahoo CL=F leg wins over FRED
+  - {series_id: VIXCLS,      kind: level, data: ohlc,  calendar: XNYS, exclude_rules: []}   # Yahoo ^VIX leg wins over FRED
+  - {series_id: EURUSD,      kind: level, data: ohlc,  calendar: WEEKDAYS, exclude_rules: []}  # spot FX trades on US holidays
+  - {series_id: US10Y_STOOQ, kind: level, data: ohlc,  calendar: XNYS, exclude_rules: []}
+  # --- class b: observation series, daily (wave 2; keyless Treasury leg for the first three) ---
+  - {series_id: T10Y2Y,      kind: spread, data: close, calendar: null, exclude_rules: []}
+  - {series_id: T10Y3M,      kind: spread, data: close, calendar: null, exclude_rules: []}
+  - {series_id: DGS10,       kind: rate,   data: close, calendar: null, exclude_rules: []}
+  - {series_id: DFF,         kind: rate,   data: close, calendar: null, exclude_rules: []}  # FRED only
+  - {series_id: DTWEXBGS,    kind: index,  data: close, calendar: null, exclude_rules: []}  # FRED only
+  - {series_id: HY_OAS,      kind: spread, data: close, calendar: null, exclude_rules: []}  # FRED only
+  - {series_id: IG_OAS,      kind: spread, data: close, calendar: null, exclude_rules: []}  # FRED only
+  # --- class c: observation series, weekly or monthly: IND-SCORE-BAND only, no technical rule (R-TRACK-12) ---
+  - {series_id: NFCI,        kind: index, data: close, calendar: null, exclude_rules: []}   # W
+  - {series_id: WALCL,       kind: level, data: close, calendar: null, exclude_rules: []}   # W
+  - {series_id: WRESBAL,     kind: level, data: close, calendar: null, exclude_rules: []}   # W
+  - {series_id: ICSA,        kind: level, data: close, calendar: null, exclude_rules: []}   # W
+  - {series_id: UMCSENT,     kind: index, data: close, calendar: null, exclude_rules: []}   # M

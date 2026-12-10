@@ -1,0 +1,34 @@
+# Lint and type gate of ipos/alerts (R1 F14). Separate from the repo pyproject.toml on purpose (owner decision RL-16).
+# Run from the repo root:
+#   uv run --no-project --python 3.12 --with-requirements deploy/chart-alerts/ipos-watch/requirements.txt --with ruff --with mypy \
+#     --with pandas-stubs --with types-requests --with types-PyYAML \
+#     sh -c 'ruff check --config deploy/chart-alerts/ipos-watch/pyproject-tools.toml ipos/alerts && \
+#            mypy --config-file deploy/chart-alerts/ipos-watch/pyproject-tools.toml'
+
+[tool.ruff]
+target-version = "py312"
+line-length = 150  # the code base writes lines up to ~146 characters
+src = ["."]
+include = ["ipos/alerts/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "BLE", "S"]
+ignore = [
+    "UP045",
+    # S608: every f-string SQL in ipos/alerts interpolates module constants (column lists, placeholders, table names);
+    # all values go through %s parameters. Reviewed 2026-12-10 (events.py, lineeval.py, lines.py, rules/store.py).
+    "S608",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"ipos/alerts/rules/__init__.py" = ["F401", "E402", "E501"]  # re-export facade: names stay importable from one place
+
+[tool.mypy]
+python_version = "3.12"
+files = ["ipos/alerts"]
+ignore_missing_imports = true
+follow_imports = "silent"  # report only ipos/alerts; ipos/export and ipos/indicators are outside this gate
+warn_unused_ignores = true
+warn_redundant_casts = true
+explicit_package_bases = true
+mypy_path = "."

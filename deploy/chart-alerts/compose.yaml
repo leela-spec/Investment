@@ -1,0 +1,125 @@
+# chart-alerts stack: tickview (TickView UI), ipos-watch (alert pipeline), ipos-backup (daily dump, weekly volume archive).
+# Variables (all optional):
+#   IPOS_REPO  absolute path of the IPOS repo checkout; only the universe, indicator-universe and registry files are bind-mounted from it
+#              (default /mnt/c/GitDev/Investment on the WSL host; on the Kubuntu server e.g. IPOS_REPO=/srv/ipos).
+#   IPOS_TAG   image tag of ipos-watch and ipos-backup, `%Y%m%d-%H%M` of the build. `sh build.sh` sets it and writes it to
+#              ./.env (git-ignored), so `up`, `run` and `ps` use the same tag. Rollback: put the older tag in ./.env, `up -d`.
+# Backup restore commands: header of backup/backup.sh. Health: `python -m ipos.alerts.cli healthz` (HEALTHCHECK of ipos-watch).
+# Build and start:  sh build.sh && docker compose up -d
+name: ipos-alerts
+
+x-logging: &logging  # B7: every service rotates its json-file log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  tickview:
+    build: ./tickview
+    image: ipos-alerts/tickview:8056c2f
+    ports:
+      - "127.0.0.1:8095:8095"
+    volumes:
+      - tickview-data:/data
+    restart: unless-stopped
+    # B7: 609 MiB measured (`docker stats --no-stream`, 2026-12-10) x 2 = 1218 -> 1280m; CPU measured 0.5 % of one core -> 1 core cap
+    mem_limit: 1280m
+    cpus: "1.0"
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/', timeout=10)"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
+
+  ipos-watch:
+    build:
+      context: ../..
+      dockerfile: deploy/chart-alerts/ipos-watch/Dockerfile
+      args:
+        IPOS_TAG: ${IPOS_TAG:-dev}  # B9: becomes BUILD_REF in the image; logged in the SCHEDULE line at start-up
+    image: ipos-alerts/ipos-watch:${IPOS_TAG:-dev}
+    env_file:
+      - path: ${HOME}/.config/ipos-alerts/ipos-alerts.env
+        required: false
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: priv_ipos_alerts
+      DB_USERNAME: priv_ipos_alerts_app
+      TICKVIEW_DATA_DIR: /tickview-data
+      ALERT_UNIVERSE_PATH: /config/alert_universe.yaml
+      INDICATOR_UNIVERSE_PATH: /config/indicator_universe.yaml
+      REGISTRY_PATH: /config/registry.yaml
+    command: ["python", "-m", "ipos.alerts.cli", "serve"]
+    volumes:
+      - tickview-data:/tickview-data:ro
+      - ipos-alerts-data:/app-data
+      # RUN-09 F4: single read-only bind of the universe file; a symbol-list change needs no rebuild
+      - type: bind
+        source: ${IPOS_REPO:-/mnt/c/GitDev/Investment}/configs/alert_universe.yaml
+        target: /config/alert_universe.yaml
+        read_only: true
+      # TRACK (spec E22): the registry and the indicator universe, read-only, one bind each (same exception as the universe file)
+      - type: bind
+        source: ${IPOS_REPO:-/mnt/c/GitDev/Investment}/configs/indicator_universe.yaml
+        target: /config/indicator_universe.yaml
+        read_only: true
+      - type: bind
+        source: ${IPOS_REPO:-/mnt/c/GitDev/Investment}/configs/registry.yaml
+        target: /config/registry.yaml
+        read_only: true
+    networks:
+      - default
+      - shared-db-net
+    restart: unless-stopped
+    stop_grace_period: 40s  # B8: the loop sleeps in steps of at most 5 s and exits on SIGTERM; a run in progress needs the rest
+    # B7: 174 MiB measured, 178 MiB cgroup peak (2026-12-10) x 2 = 348 -> 384m; CPU 0.0 % idle, one run is single-threaded -> 1 core cap
+    mem_limit: 384m
+    cpus: "1.0"
+    logging: *logging
+    healthcheck:  # B6: tick file < 5 min, Postgres, last hourly run and newest 1h bar during a session
+      test: ["CMD", "python", "-m", "ipos.alerts.cli", "healthz"]
+      interval: 5m
+      timeout: 60s
+      retries: 1
+      start_period: 2m
+
+  ipos-backup:
+    build:
+      context: ./backup
+      dockerfile: Dockerfile
+      additional_contexts:
+        ipos-watch: "service:ipos-watch"
+    image: ipos-alerts/ipos-backup:${IPOS_TAG:-dev}
+    env_file:
+      - path: ${HOME}/.config/ipos-alerts/ipos-alerts.env
+        required: false
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: priv_ipos_alerts
+      DB_USERNAME: priv_ipos_alerts_app
+      TICKVIEW_DATA_DIR: /tickview-data
+    command: ["/backup/backup.sh"]
+    volumes:
+      - tickview-data:/tickview-data:ro
+      - ipos-alerts-backups:/backups
+    networks:
+      - shared-db-net
+    restart: unless-stopped
+    # B7: python + pg_dump idle ~10 MiB; 256m covers pg_dump and the SQLite copy; 0.5 core
+    mem_limit: 256m
+    cpus: "0.5"
+    logging: *logging
+
+volumes:
+  tickview-data:
+  ipos-alerts-data:
+  ipos-alerts-backups:
+
+networks:
+  shared-db-net:
+    external: true

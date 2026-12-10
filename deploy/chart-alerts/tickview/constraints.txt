@@ -1,0 +1,229 @@
+aeventkit==3.0.1
+    # via ib-async
+aiofiles==25.1.0
+    # via nicegui
+aiohappyeyeballs==2.7.1
+    # via aiohttp
+aiohttp==3.14.5
+    # via
+    #   nicegui
+    #   python-socketio
+aiosignal==1.4.0
+    # via aiohttp
+anest-asyncio==2.0.0
+    # via ib-async
+annotated-doc==0.0.7
+    # via fastapi
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.16.0
+    # via
+    #   fastapi
+    #   httpx
+    #   httpx2
+    #   nicegui
+    #   starlette
+    #   watchfiles
+attrs==26.1.0
+    # via aiohttp
+beautifulsoup4==4.15.0
+    # via yfinance
+bidict==0.24.1
+    # via python-socketio
+bottle==0.13.5
+    # via pywebview
+certifi==2026.11.20
+    # via
+    #   curl-cffi
+    #   httpcore
+    #   httpx
+    #   requests
+cffi==2.1.1
+    # via curl-cffi
+charset-normalizer==3.5.3
+    # via requests
+click==8.5.1
+    # via uvicorn
+curl-cffi==0.17.1
+    # via yfinance
+docutils==0.23.1
+    # via nicegui
+fastapi==0.166.0
+    # via nicegui
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+h11==0.16.0
+    # via
+    #   httpcore
+    #   httpcore2
+    #   nicegui
+    #   uvicorn
+    #   wsproto
+httpcore==1.0.9
+    # via httpx
+httpcore2==2.18.1
+    # via httpx2
+httptools==0.9.0
+    # via uvicorn
+httpx==0.29.0
+    # via -r requirements.txt
+httpx2==2.18.1
+    # via nicegui
+ib-async==3.1.0
+    # via -r requirements.txt
+idna==3.21
+    # via
+    #   anyio
+    #   httpx
+    #   httpx2
+    #   nicegui
+    #   requests
+    #   yarl
+ifaddr==0.2.0
+    # via nicegui
+itsdangerous==2.2.0
+    # via nicegui
+jinja2==3.1.6
+    # via nicegui
+llvmlite==0.44.0
+    # via numba
+lxml==6.2.1
+    # via yfinance
+markdown2==2.5.6
+    # via nicegui
+markupsafe==3.0.4
+    # via jinja2
+multidict==7.2.1
+    # via
+    #   aiohttp
+    #   nicegui
+    #   yarl
+nicegui==4.1.0
+    # via -r requirements.txt
+numba==0.61.2
+    # via pandas-ta
+numpy==2.2.6
+    # via
+    #   numba
+    #   pandas
+    #   pandas-ta
+    #   yfinance
+opentelemetry-api==1.46.1
+    # via fastapi
+orjson==3.13.0
+    # via nicegui
+pandas==3.1.2
+    # via
+    #   -r requirements.txt
+    #   pandas-ta
+    #   yfinance
+pandas-ta==0.4.71b0
+    # via -r requirements.txt
+peewee==4.5.3
+    # via yfinance
+platformdirs==4.14.10
+    # via yfinance
+propcache==0.5.4
+    # via
+    #   aiohttp
+    #   yarl
+protobuf==7.37.0
+    # via
+    #   ib-async
+    #   yfinance
+proxy-tools==0.1.0
+    # via pywebview
+pycparser==3.12
+    # via cffi
+pydantic==2.14.4
+    # via fastapi
+pydantic-core==2.50.5
+    # via
+    #   nicegui
+    #   pydantic
+pygments==2.21.0
+    # via nicegui
+python-dateutil==4.0.0
+    # via pandas
+python-dotenv==1.2.4
+    # via
+    #   nicegui
+    #   uvicorn
+python-engineio==4.15.2
+    # via python-socketio
+python-multipart==0.0.34
+    # via nicegui
+python-socketio==5.19.0
+    # via nicegui
+pytz==2026.6
+    # via yfinance
+pywebview==6.2.1
+    # via nicegui
+pyyaml==6.0.4
+    # via
+    #   -r requirements.txt
+    #   uvicorn
+requests==2.34.2
+    # via yfinance
+simple-websocket==1.1.0
+    # via python-engineio
+soupsieve==4.1.4
+    # via beautifulsoup4
+starlette==1.10.0
+    # via
+    #   fastapi
+    #   nicegui
+tinycss2==1.5.1
+    # via nicegui
+tqdm==4.70.1
+    # via pandas-ta
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
+typing-extensions==4.16.0
+    # via
+    #   aiohttp
+    #   aiosignal
+    #   anyio
+    #   beautifulsoup4
+    #   fastapi
+    #   httpx2
+    #   ib-async
+    #   opentelemetry-api
+    #   pydantic
+    #   pydantic-core
+    #   pywebview
+    #   starlette
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   fastapi
+    #   pydantic
+tzdata==2026.6
+    # via
+    #   ib-async
+    #   python-dateutil
+urllib3==2.8.0
+    # via requests
+uvicorn==0.56.0
+    # via nicegui
+uvloop==0.24.0
+    # via uvicorn
+watchfiles==1.3.0
+    # via uvicorn
+webencodings==0.6.1
+    # via tinycss2
+websockets==17.4
+    # via
+    #   -r requirements.txt
+    #   uvicorn
+    #   yfinance
+wsproto==1.3.2
+    # via simple-websocket
+yarl==1.25.1
+    # via aiohttp
+yfinance==1.8.0
+    # via -r requirements.txt

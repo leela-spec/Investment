@@ -1,0 +1,19 @@
+# TEST environment (RL-06, RUN-11 B3: `uv run --no-project --python 3.12 --with-requirements deploy/chart-alerts/ipos-watch/requirements.txt
+# --with-requirements deploy/chart-alerts/ipos-watch/requirements-test.txt pytest tests/alerts`; jinja2 lives in requirements-test.txt).
+# The image installs requirements-runtime.txt only. The extras below exist because the repo-level tests/conftest.py imports
+# ipos.etl.base (duckdb, pydantic, jsonschema) and for pytest itself; none of them is in the alert image (R1 F13).
+-r requirements-runtime.txt
+pytest==9.2.0
+iniconfig==2.3.1
+pluggy==1.7.0
+pygments==2.21.0
+duckdb==1.5.5
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.6.3
+attrs==26.1.0
+pydantic==2.13.4
+pydantic-core==2.46.4
+annotated-types==0.8.0
+typing-inspection==0.4.2

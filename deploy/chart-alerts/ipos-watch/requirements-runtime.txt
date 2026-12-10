@@ -1,0 +1,34 @@
+# ipos-watch RUNTIME pins (uv pip compile, python 3.12; installed in the image). Direct deps: yfinance, exchange_calendars,
+# psycopg, pandas, pyyaml; ta-lib: the existing TechnicalEngine (RL-07, binary wheel only). R1 F13: no duckdb, pydantic,
+# jsonschema, pytest (DIGEST sends through ipos/alerts/sender.py).
+beautifulsoup4==4.15.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+curl-cffi==0.17.1
+exchange-calendars==4.13.4
+idna==3.21
+korean-lunar-calendar==0.4.0
+lxml==6.2.1
+numpy==2.5.5
+packaging==26.4
+pandas==3.1.2
+peewee==4.5.3
+platformdirs==4.14.10
+protobuf==7.37.0
+psycopg[binary]==3.3.10
+pycparser==3.12
+pyluach==2.3.0
+python-dateutil==4.0.0
+pytz==2026.6
+pyyaml==6.0.4
+requests==2.34.2
+soupsieve==4.1.4
+toolz==1.2.0
+typing-extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0
+websockets==17.4
+yfinance==1.8.0
+psycopg-binary==3.3.10
+ta-lib==0.8.4

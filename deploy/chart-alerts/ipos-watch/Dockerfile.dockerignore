@@ -1,0 +1,11 @@
+# Context is the repo root; send only what the Dockerfile copies.
+*
+!ipos/__init__.py
+!ipos/alerts/
+!ipos/indicators/
+!ipos/aggregate/
+!configs/alert_universe.yaml
+!configs/registry.yaml
+!configs/indicator_universe.yaml
+!deploy/chart-alerts/ipos-watch/requirements-runtime.txt
+**/__pycache__
