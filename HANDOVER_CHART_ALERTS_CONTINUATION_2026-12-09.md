@@ -55,7 +55,7 @@ Start prompt for a new Claude Code CLI session in `C:\GitDev\Investment`:
 
 | # | Action or decision | Why |
 |---|---|---|
-| 1 | Windows Python for the local email poller and weekly job: done by the owner 2026-12-10 (`uv python install 3.12.13` outside Claude). Agent verifies the next scheduled poller run; only if it still fails: `uv sync --all-extras --inexact` in a normal PowerShell | Local Windows jobs only; not needed on the server (RL-22) |
+| 1 | Local Windows jobs (email poller, weekly job): still exit 103 (launcher: no Python found) at 2026-12-10 12:30. In a PowerShell opened from the Start menu, not from Claude: `Test-Path "$env:APPDATA\uv\python\cpython-3.12.13-windows-x86_64-none\pythonw.exe"` (must print True), then `cd C:\GitDev\Investment; Remove-Item -Recurse -Force .venv; uv sync --all-extras`, then `schtasks /run /tn "IPOS Research Email Poller"` | Local only, not needed on the server; the poller looks back 7 days, so nothing is lost (RL-22) |
 | 2 | Create the IPOS Telegram bot, then run `setup/fill-ipos-env.sh` and restart `ipos-watch` | No message has ever reached the owner; failures stay unseen |
 | 3 | Set `FRED_API_KEY` | 9 of 22 registry indicators are frozen without it |
 | 4 | Draw real lines in TickView (English via CS/EN; type `NVDA`, `SAP.DE`, `^GDAXI`; daily chart for sloped lines); delete the six test lines (`runs-out/RUN-06.md`) | Line alerts matter only on the owner's lines |
