@@ -59,12 +59,40 @@ def _norm_quote(q: str) -> str:
     return re.sub(r"\W+", "", str(q).lower())[:80]
 
 
-def load_records(folders: Iterable[Path], repo: Path = REPO_ROOT) -> tuple[list[dict[str, Any]], int]:
-    """Records of all folders; a record repeated in a newer folder (same document place and quote start) is dropped
-    from the older one. Returns (records, n_duplicates_dropped)."""
-    seen: dict[tuple, int] = {}
-    out: list[dict[str, Any]] = []
-    dupes = 0
+CANONICAL_NAME = "CANONICAL.json"
+
+
+def document_key(rec: dict[str, Any]) -> str:
+    """One source document = its file sha256 when the locator carries one, else its path."""
+    loc = rec.get("locator") or {}
+    return str(loc.get("sha256") or loc.get("path") or "unknown")
+
+
+def _extraction_done(folder: Path) -> bool:
+    try:
+        return json.loads((folder / "extraction.json").read_text(encoding="utf-8")).get("status") == "done"
+    except (OSError, ValueError):
+        return False
+
+
+def load_canonical(records_root: Path = RECORDS_ROOT) -> dict[str, Any]:
+    """`records/CANONICAL.json`: {"documents": {"<sha256 or path>": {"canonical": "<folder name>", "superseded": [...]}}}."""
+    try:
+        return json.loads((Path(records_root) / CANONICAL_NAME).read_text(encoding="utf-8")).get("documents", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def load_records(folders: Iterable[Path], repo: Path = REPO_ROOT,
+                 canonical: Optional[dict[str, Any]] = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Records of ONE canonical folder per source document. Several folders may hold records of the same document
+    (first pass, hand-built, runner output); only the canonical one counts, the others are superseded and excluded.
+    Canonical = the entry in CANONICAL.json, else the newest folder (by name) whose extraction.json says status done,
+    else the last folder by name. Returns (records, info) with info = {documents, superseded_folders, dropped_records,
+    duplicates_dropped}."""
+    canonical = canonical or {}
+    by_doc: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    meta: dict[str, dict[str, Any]] = {}
     for folder in sorted(Path(f) for f in folders):
         try:
             rows = json.loads((folder / "highlights.json").read_text(encoding="utf-8"))
@@ -74,19 +102,36 @@ def load_records(folders: Iterable[Path], repo: Path = REPO_ROOT) -> tuple[list[
             rel = folder.resolve().relative_to(repo.resolve()).as_posix()
         except ValueError:
             rel = folder.as_posix()
+        meta[folder.name] = {"rel": rel, "has_trace": (folder / "trace.html").is_file(), "done": _extraction_done(folder)}
         for r in rows:
-            if not isinstance(r, dict):
-                continue
+            if isinstance(r, dict):
+                by_doc.setdefault(document_key(r), {}).setdefault(folder.name, []).append(r)
+    out: list[dict[str, Any]] = []
+    docs: list[dict[str, Any]] = []
+    superseded: set[str] = set()
+    dropped = dupes = 0
+    for key, folders_of in by_doc.items():
+        names = sorted(folders_of)
+        pick = (canonical.get(key) or {}).get("canonical")
+        if pick not in folders_of:
+            done = [n for n in names if meta[n]["done"]]
+            pick = (done or names)[-1]
+        others = [n for n in names if n != pick]
+        superseded.update(others)
+        dropped += sum(len(folders_of[n]) for n in others)
+        seen: set[tuple] = set()
+        kept = 0
+        for r in folders_of[pick]:
             loc = r.get("locator") or {}
-            key = (loc.get("path"), loc.get("page") or loc.get("line") or loc.get("segment_id"), _norm_quote(r.get("quote", "")))
-            r = {**r, "_folder": rel, "_has_trace": (folder / "trace.html").is_file()}
-            if key in seen:
+            k = (loc.get("page") or loc.get("line") or loc.get("segment_id"), _norm_quote(r.get("quote", "")))
+            if k in seen:
                 dupes += 1
-                out[seen[key]] = r              # newer folder wins (sorted order: v2 after v1)
                 continue
-            seen[key] = len(out)
-            out.append(r)
-    return out, dupes
+            seen.add(k)
+            out.append({**r, "_folder": meta[pick]["rel"], "_has_trace": meta[pick]["has_trace"], "_doc": key})
+            kept += 1
+        docs.append({"source_id": key, "canonical_folder": pick, "superseded_folders": others, "n_records": kept})
+    return out, {"documents": docs, "superseded_folders": sorted(superseded), "dropped_records": dropped, "duplicates_dropped": dupes}
 
 
 class Labels:
@@ -311,7 +356,8 @@ def build_markers(records: list[dict[str, Any]], resolver: Resolver, cfg: dict[s
             label = t.get("label") or labels.get(t["kind"], t["id"]) or t["id"]
             mk = {
                 "marker_id": f"{rec.get('id')}|{t['kind']}:{t['id']}", "record_id": rec.get("id"),
-                "source_path": loc.get("path"), "source_title": _source_title(loc.get("path", ""), cfg),
+                "source_id": rec.get("_doc") or document_key(rec), "source_path": loc.get("path"),
+                "source_title": _source_title(loc.get("path", ""), cfg),
                 "said_on": rec.get("said_on"), "ingested_on": rec.get("ingested_on"),
                 "chart_date": chart_date, "date_basis": "said_on" if rec.get("said_on") else "ingested_on",
                 "expires_at": rec.get("expires_at"), "effective_expires_at": eff_exp, "expiry_basis": exp_basis, "status": status,
@@ -331,28 +377,38 @@ def build_markers(records: list[dict[str, Any]], resolver: Resolver, cfg: dict[s
 
 
 def consensus(markers: list[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    """Per target over ACTIVE markers. aligned: unfavorable when n_active >= min_active and all scores <= 40,
-    favorable when all >= 60, mixed for other cases with n_active >= min_active, none otherwise."""
-    sc, min_active = cfg["scoring"], int(cfg["consensus"]["min_active"])
+    """Per target over ACTIVE markers, counted by distinct source DOCUMENT, not by record.
+    Each document is one voice: the MEAN of its active marker scores on that target. mean/min/max are taken over the
+    voices; marker_min/marker_max over the individual markers. aligned: with at least `min_sources` voices,
+    all <= 40 -> unfavorable, all >= 60 -> favorable, otherwise mixed; fewer voices -> none (single_source true)."""
+    sc, min_src = cfg["scoring"], int(cfg["consensus"]["min_sources"])
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for m in markers:
         if m["status"] == "active":
             groups.setdefault((m["target_kind"], m["target_id"]), []).append(m)
     out = []
     for (kind, tid), ms in groups.items():
-        scores = [m["score"] for m in ms]
-        if len(ms) >= min_active and all(s <= sc["unfavorable_max"] for s in scores):
+        by_src: dict[str, list[dict[str, Any]]] = {}
+        for m in ms:
+            by_src.setdefault(m.get("source_id") or m["source_path"], []).append(m)
+        voices = [{"source_id": k, "source_title": v[0].get("source_title"), "n_markers": len(v),
+                   "score": round(sum(x["score"] for x in v) / len(v), 1)} for k, v in by_src.items()]
+        vs = [v["score"] for v in voices]
+        if len(voices) >= min_src and all(x <= sc["unfavorable_max"] for x in vs):
             aligned = "unfavorable"
-        elif len(ms) >= min_active and all(s >= sc["favorable_min"] for s in scores):
+        elif len(voices) >= min_src and all(x >= sc["favorable_min"] for x in vs):
             aligned = "favorable"
-        elif len(ms) >= min_active:
+        elif len(voices) >= min_src:
             aligned = "mixed"
         else:
             aligned = "none"
-        out.append({"target_kind": kind, "target_id": tid, "target_label": ms[0]["target_label"], "n_active": len(ms),
-                    "n_sources": len({m["source_path"] for m in ms}), "mean": round(sum(scores) / len(scores), 1),
-                    "min": min(scores), "max": max(scores), "aligned": aligned, "marker_ids": [m["marker_id"] for m in ms]})
-    return sorted(out, key=lambda c: (-c["n_active"], c["target_kind"], c["target_id"]))
+        scores = [m["score"] for m in ms]
+        out.append({"target_kind": kind, "target_id": tid, "target_label": ms[0]["target_label"], "n_markers": len(ms),
+                    "n_active": len(ms), "n_sources": len(voices), "single_source": len(voices) < 2,
+                    "mean": round(sum(vs) / len(vs), 1), "min": min(vs), "max": max(vs),
+                    "marker_min": min(scores), "marker_max": max(scores), "aligned": aligned, "voices": voices,
+                    "marker_ids": [m["marker_id"] for m in ms]})
+    return sorted(out, key=lambda c: (-c["n_sources"], -c["n_markers"], c["target_kind"], c["target_id"]))
 
 
 def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Optional[list[Path]] = None,
@@ -361,7 +417,7 @@ def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Opt
     as_of = as_of or dt.date.today()
     cfg = cfg or load_config()
     folders = discover_folders() if folders is None else folders
-    records, dupes = load_records(folders)
+    records, info = load_records(folders, canonical=load_canonical())
     built = build_markers(records, resolver or Resolver(load_sources()), cfg, labels or Labels(), Warehouse(warehouse), as_of)
     mk = built["markers"]
     by_kind: dict[str, int] = {}
@@ -371,11 +427,13 @@ def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Opt
     doc = {
         "schema_version": SCHEMA_VERSION, "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "as_of": as_of.isoformat(), "scale": SCALE_NOTE,
-        "counts": {"records": len(records), "duplicates_dropped": dupes, "markers": len(mk), "by_target_kind": dict(sorted(by_kind.items())),
+        "counts": {"records": len(records), "records_superseded_excluded": info["dropped_records"],
+                   "duplicates_dropped": info["duplicates_dropped"], "sources": len(info["documents"]), "markers": len(mk), "by_target_kind": dict(sorted(by_kind.items())),
                    "by_status": {s: sum(1 for m in mk if m["status"] == s) for s in ("active", "expired", "no_date")},
                    "by_outcome": {o: sum(1 for m in mk if m["outcome"]["label"] == o) for o in ("right", "wrong", "pending", "not_scoreable")},
                    "records_unmapped": len(built["unmapped"])},
-        "folders": [Path(f).as_posix() for f in folders],
+        "folders": [Path(f).as_posix() for f in folders], "sources": info["documents"],
+        "superseded_folders": info["superseded_folders"],
         "markers": mk, "consensus": cons, "unmapped": built["unmapped"],
     }
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)

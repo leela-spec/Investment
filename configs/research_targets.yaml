@@ -44,7 +44,7 @@ lifecycle:
   default_review_days: 28    # outcome review date when the record states no horizon
 
 consensus:
-  min_active: 2              # aligned needs at least this many active markers (n_sources is reported beside it)
+  min_sources: 2             # aligned needs this many distinct source DOCUMENTS (one voice = the mean of a document's markers)
 
 outcome:
   max_gap_days: 14           # a start or end value must lie at most this many days before the date asked for

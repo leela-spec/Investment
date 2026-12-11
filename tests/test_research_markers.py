@@ -100,14 +100,21 @@ def test_status_and_dates(wh):
 def test_consensus_rule():
     def m(i, score, status="active", src="a"):
         return {"marker_id": f"m{i}", "target_kind": "module", "target_id": "Liquidity", "target_label": "L", "score": score,
-                "status": status, "source_path": src}
-    c = mk.consensus([m(1, 10), m(2, 30, src="b")], CFG)[0]
-    assert (c["aligned"], c["n_active"], c["n_sources"], c["mean"], c["min"], c["max"]) == ("unfavorable", 2, 2, 20.0, 10, 30)
-    assert mk.consensus([m(1, 10)], CFG)[0]["aligned"] == "none"
-    assert mk.consensus([m(1, 10), m(2, 70)], CFG)[0]["aligned"] == "mixed"
-    assert mk.consensus([m(1, 70), m(2, 90)], CFG)[0]["aligned"] == "favorable"
-    assert mk.consensus([m(1, 10), m(2, 20, status="expired")], CFG)[0]["aligned"] == "none"      # expired not counted
-    assert mk.consensus([m(1, 10), m(2, 50)], CFG)[0]["aligned"] == "mixed"                        # neutral breaks agreement
+                "status": status, "source_id": src, "source_path": src, "source_title": src}
+    c = mk.consensus([m(1, 10, src="a"), m(2, 30, src="b")], CFG)[0]
+    assert (c["aligned"], c["n_markers"], c["n_sources"], c["mean"], c["min"], c["max"]) == ("unfavorable", 2, 2, 20.0, 10, 30)
+    # one document = one voice: three markers of one source never align with themselves
+    one = mk.consensus([m(1, 10), m(2, 10), m(3, 20)], CFG)[0]
+    assert (one["aligned"], one["n_markers"], one["n_sources"], one["single_source"]) == ("none", 3, 1, True)
+    assert one["voices"] == [{"source_id": "a", "source_title": "a", "n_markers": 3, "score": 13.3}]
+    # the voice of a document is the mean of its markers: (10 + 70) / 2 = 40 with a second source at 30 -> still unfavorable
+    two = mk.consensus([m(1, 10), m(2, 70), m(3, 30, src="b")], CFG)[0]
+    assert two["aligned"] == "unfavorable" and two["n_sources"] == 2 and two["marker_min"] == 10 and two["marker_max"] == 70
+    assert mk.consensus([m(1, 10, src="a")], CFG)[0]["aligned"] == "none"
+    assert mk.consensus([m(1, 10, src="a"), m(2, 70, src="b")], CFG)[0]["aligned"] == "mixed"
+    assert mk.consensus([m(1, 70, src="a"), m(2, 90, src="b")], CFG)[0]["aligned"] == "favorable"
+    assert mk.consensus([m(1, 10, src="a"), m(2, 20, status="expired", src="b")], CFG)[0]["aligned"] == "none"   # expired not counted
+    assert mk.consensus([m(1, 10, src="a"), m(2, 50, src="b")], CFG)[0]["aligned"] == "mixed"                     # neutral breaks agreement
 
 
 def test_outcome_right_wrong_pending_not_scoreable(wh):
@@ -149,14 +156,39 @@ def test_missing_warehouse_is_reported(tmp_path):
     assert out["markers"][0]["outcome"]["label"] == "not_scoreable" and "warehouse unavailable" in out["markers"][0]["outcome"]["reason"]
 
 
-def test_load_records_dedupes_newer_folder_wins(tmp_path: Path):
-    for name, rid in (("a-old", "OLD-1"), ("b-new", "NEW-1")):
-        d = tmp_path / name
-        d.mkdir()
-        (d / "highlights.json").write_text(json.dumps([rec(id=rid)]), encoding="utf-8")
-    (tmp_path / "b-new" / "trace.html").write_text("x", encoding="utf-8")
-    recs, dupes = mk.load_records([tmp_path / "a-old", tmp_path / "b-new"], repo=tmp_path)
-    assert dupes == 1 and [r["id"] for r in recs] == ["NEW-1"] and recs[0]["_has_trace"]
+def _folder(root: Path, name: str, rows, done=None):
+    d = root / name
+    d.mkdir()
+    (d / "highlights.json").write_text(json.dumps(rows), encoding="utf-8")
+    if done is not None:
+        (d / "extraction.json").write_text(json.dumps({"status": done}), encoding="utf-8")
+    return d
+
+
+def test_one_canonical_folder_per_document(tmp_path: Path):
+    sha = "ab" * 32
+    loc = {"path": "doc/Markt-Bericht.pdf", "page": 1, "sha256": sha}
+    a = _folder(tmp_path, "a-first", [rec(id="OLD-1", locator=loc)])
+    b = _folder(tmp_path, "b-hand", [rec(id="MID-1", locator=loc), rec(id="MID-2", locator=loc, quote="two")])
+    c = _folder(tmp_path, "c-agent", [rec(id="NEW-1", locator=loc, quote="three")], done="done")
+    other = _folder(tmp_path, "R1", [rec(id="R1-H1", locator={"path": "Sources/Elephant.md", "line": 3}, quote="elsewhere")])
+    recs, info = mk.load_records([a, b, c, other], repo=tmp_path)
+    assert sorted(r["id"] for r in recs) == ["NEW-1", "R1-H1"]                  # runner output (status done) wins; R1 is another document
+    assert info["superseded_folders"] == ["a-first", "b-hand"] and info["dropped_records"] == 3
+    doc = next(d for d in info["documents"] if d["source_id"] == sha)
+    assert doc["canonical_folder"] == "c-agent" and doc["superseded_folders"] == ["a-first", "b-hand"]
+    # an explicit CANONICAL.json entry overrides the automatic choice
+    recs2, info2 = mk.load_records([a, b, c], repo=tmp_path, canonical={sha: {"canonical": "b-hand"}})
+    assert sorted(r["id"] for r in recs2) == ["MID-1", "MID-2"] and info2["superseded_folders"] == ["a-first", "c-agent"]
+    # without extraction.json the last folder by name is canonical
+    recs3, _ = mk.load_records([a, b], repo=tmp_path)
+    assert sorted(r["id"] for r in recs3) == ["MID-1", "MID-2"]
+
+
+def test_load_canonical_file(tmp_path: Path):
+    (tmp_path / "CANONICAL.json").write_text(json.dumps({"documents": {"k": {"canonical": "x"}}}), encoding="utf-8")
+    assert mk.load_canonical(tmp_path) == {"k": {"canonical": "x"}}
+    assert mk.load_canonical(tmp_path / "missing") == {}
 
 
 def test_run_writes_file_with_schema(tmp_path: Path, wh):
@@ -174,7 +206,10 @@ def test_run_writes_file_with_schema(tmp_path: Path, wh):
         assert key in m0
     assert m0["source_title"] == "Chartzeit Markt-Bericht 2026-11-29" and m0["trace_link"].endswith("trace.html#rec-X1")
     cons = {(c["target_kind"], c["target_id"]): c for c in on_disk["consensus"]}
-    assert cons[("module", "Liquidity")]["n_active"] == 2 and cons[("module", "Liquidity")]["aligned"] == "unfavorable"
+    liq = cons[("module", "Liquidity")]
+    assert (liq["n_markers"], liq["n_sources"], liq["aligned"], liq["single_source"]) == (2, 1, "none", True)   # one document: no agreement
+    assert on_disk["counts"]["sources"] == 1 and on_disk["sources"][0]["canonical_folder"] == "rec"
+    assert m0["source_id"] == "doc/Markt-Bericht.pdf"
     assert Path(out).parent.exists() and on_disk["scale"].startswith("0-100")
 
 
