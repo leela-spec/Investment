@@ -361,13 +361,38 @@ class Resolver:
         return {"record_id": rec.get("id"), "entity": rec.get("entity"), **res.to_dict()}
 
 
+_GROUP = {"HELD": "HELD", "CANDIDATE": "CANDIDATE", "UNRESOLVED": "UNRESOLVED", "UNIVERSE": "UNIVERSE",
+          "INDEX": "INDEX_COMMODITY_FX", "COMMODITY": "INDEX_COMMODITY_FX", "FX": "INDEX_COMMODITY_FX",
+          "CRYPTO": "INDEX_COMMODITY_FX"}
+
+
+def group_instruments(records: list[dict[str, Any]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per distinct printed name (instrument.name, else entity) for the page reader.
+    SECTOR and NOT_INSTRUMENT rows are not instruments and stay only in `records`."""
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec, row in zip(records, rows):
+        group = _GROUP.get(row["class"])
+        if not group:
+            continue
+        name = str((rec.get("instrument") or {}).get("name") or rec.get("entity") or "").strip()
+        m = row.get("matched") or {}
+        series = m.get("series")
+        e = out.setdefault((name, group), {
+            "name": name, "group": group, "class": row["class"], "canonical": m.get("name") or name,
+            "ticker": m.get("universe_symbol"), "isin": m.get("isin"), "series": series,
+            "method": row.get("method"), "reason": row.get("reason", ""), "record_ids": []})
+        e["record_ids"].append(row["record_id"])
+    return list(out.values())
+
+
 def resolve_records(records: Iterable[dict[str, Any]], resolver: Optional[Resolver] = None) -> dict[str, Any]:
     rv = resolver or Resolver(load_sources())
-    rows = [rv.resolve_record(r) for r in records]
+    recs = list(records)
+    rows = [rv.resolve_record(r) for r in recs]
     counts: dict[str, int] = {}
     for r in rows:
         counts[r["class"]] = counts.get(r["class"], 0) + 1
-    return {"counts": dict(sorted(counts.items())), "records": rows}
+    return {"counts": dict(sorted(counts.items())), "instruments": group_instruments(recs, rows), "records": rows}
 
 
 def main(argv: Optional[list[str]] = None) -> int:

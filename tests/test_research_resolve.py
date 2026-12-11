@@ -191,3 +191,14 @@ def test_multi_name_event_with_one_instrument_block_is_flagged(rv):
     row = rv.resolve_record({"id": "x", "entity": "EARNINGS 1 DEC (Marvell, CrowdStrike)", "highlight_type": "dated_risk_event",
                              "instrument": {"name": "CrowdStrike", "ids_as_printed": {}}})
     assert row["class"] == "CANDIDATE" and "multi-name" in row["reason"]
+
+
+def test_instruments_grouping_for_page_reader(rv):
+    out = resolve_records([
+        {"id": "a", "entity": "Nvidia", "instrument": {"name": "Nvidia", "ids_as_printed": {"basiswert": "918422"}}},
+        {"id": "b", "entity": "Nvidia", "instrument": {"name": "Nvidia", "ids_as_printed": {"basiswert": "918422"}}},
+        {"id": "c", "entity": "S&P 500"}, {"id": "d", "entity": "FED"}, {"id": "e", "entity": "???"}], rv)
+    ins = {i["name"]: i for i in out["instruments"]}
+    assert ins["Nvidia"]["group"] == "HELD" and ins["Nvidia"]["record_ids"] == ["a", "b"] and ins["Nvidia"]["ticker"] == "NVDA"
+    assert ins["S&P 500"]["group"] == "INDEX_COMMODITY_FX" and ins["S&P 500"]["series"] == "SPX"
+    assert ins["???"]["group"] == "UNRESOLVED" and "FED" not in ins
