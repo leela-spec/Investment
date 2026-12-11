@@ -209,6 +209,17 @@ class EmailEvidenceAdapter:
         except ValueError:
             evidence_ref = str(md_path).replace("\\", "/")
 
+        # 2b. Link-only weekly issue: announcement without research. Register nothing.
+        if str(frontmatter.get("weekly_issue_link_only", "")).lower() == "true":
+            logger.info(f"Skipping {md_path.name}: weekly issue announced by link only, no research content.")
+            if not dry_run:
+                receipt_path.write_text(
+                    json.dumps({"file": md_path.name, "file_sha256": file_sha256,
+                                "item_id": None, "skipped": "weekly_issue_link_only"}, indent=2),
+                    encoding="utf-8",
+                )
+            return None
+
         # 3. Build WatchItem based on classification
         if classification_hint == "EMAIL_ANALYST_SIGNAL":
             trade_data = extract_trade_signals(body)

@@ -205,6 +205,50 @@ def determine_classification_hint(subject: str, body: str) -> str:
     return "EMAIL_RESEARCH"
 
 
+def is_weekly_issue(subject: str) -> bool:
+    """True for the Chartzeit weekly issue mail ('Neue Wochenausgabe')."""
+    return "wochenausgabe" in subject.lower()
+
+
+def extract_pdf_text(pdf_path: Path, max_chars: int = 200_000) -> str:
+    """Deterministic text extraction from a PDF with pypdf (no LLM, no network)."""
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(str(pdf_path))
+        text = "\n\n".join((page.extract_text() or "").strip() for page in reader.pages)
+        return text.strip()[:max_chars]
+    except Exception as e:
+        logger.warning(f"PDF text extraction failed for {pdf_path.name}: {e}")
+        return ""
+
+
+def build_weekly_issue_fields(
+    subject: str, attachment_paths: List[Path], body_md: str
+) -> Tuple[Dict[str, str], str]:
+    """Return (extra frontmatter, body) for weekly-issue mails.
+
+    PDF attachment with text -> weekly_issue "true", extracted text leads the body.
+    No usable attachment -> weekly_issue_link_only "true" plus the download link
+    (never fetched: the issue sits behind the my-onvista login).
+    Other mails pass through unchanged.
+    """
+    if not is_weekly_issue(subject):
+        return {}, body_md
+    for att in attachment_paths:
+        if att.suffix.lower() == ".pdf":
+            text = extract_pdf_text(att)
+            if text:
+                return (
+                    {"weekly_issue": "true"},
+                    f"## Wochenausgabe (Text aus {att.name})\n\n{text}\n\n---\n\n{body_md}",
+                )
+    link = re.search(r"\[Jetzt herunterladen\]\((https?://[^)\s]+)\)", body_md)
+    fields = {"weekly_issue_link_only": "true"}
+    if link:
+        fields["weekly_issue_download_url"] = link.group(1)
+    return fields, body_md
+
+
 def load_receipts() -> Dict[str, Any]:
     """Load the JSON receipt registry of previously ingested message IDs."""
     if RECEIPT_FILE.exists():
@@ -349,6 +393,7 @@ class WebDeEmailFetcher:
                 plain_text = ""
                 html_text = ""
                 attachment_refs: List[str] = []
+                attachment_paths: List[Path] = []
 
                 if msg.is_multipart():
                     for part in msg.walk():
@@ -364,6 +409,7 @@ class WebDeEmailFetcher:
                             if payload:
                                 att_path.write_bytes(payload)
                                 attachment_refs.append(str(att_path.relative_to(REPO_ROOT)).replace("\\", "/"))
+                                attachment_paths.append(att_path)
                         elif content_type == "text/plain" and not plain_text:
                             payload = part.get_payload(decode=True)
                             if payload:
@@ -392,13 +438,19 @@ class WebDeEmailFetcher:
                     body_md = "(No body text extracted)"
                     extracted_urls = []
 
+                # Weekly issue: extract PDF text, or tag link-only mails
+                weekly_fields, body_md = build_weekly_issue_fields(subject_header, attachment_paths, body_md)
+
                 # Preserve raw EML
                 eml_filename = f"{dt_obj.strftime('%Y%m%d_%H%M%S')}_{sha_id}.eml"
                 eml_path = RAW_EML_DIR / eml_filename
                 eml_path.write_bytes(raw_bytes)
 
                 # Classify
-                classification_hint = determine_classification_hint(subject_header, body_md)
+                classification_hint = (
+                    "EMAIL_RESEARCH" if weekly_fields
+                    else determine_classification_hint(subject_header, body_md)
+                )
                 received_iso = dt_obj.isoformat()
                 ingested_iso = datetime.now(timezone.utc).isoformat()
 
@@ -419,6 +471,7 @@ class WebDeEmailFetcher:
                     "raw_eml": str(eml_path.relative_to(REPO_ROOT)).replace("\\", "/"),
                     "attachment_refs": attachment_refs,
                     "urls": extracted_urls[:20],  # keep top 20 relevant URLs
+                    **weekly_fields,
                 }
 
                 yaml_header = "---\n"
