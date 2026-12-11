@@ -2,6 +2,7 @@
 Reads: CONTRACT.md, runs-out/R<n>/{highlights,landing}.json, the three route sources, snapshot.json
 (macro sections only), configs/calendar.yaml, configs/registry.yaml (series-id presence check only).
 Writes: runs-out/AGG/aggregate.json (and prints the counts). Code computes every number."""
+import argparse
 import json
 import re
 import sys
@@ -13,17 +14,62 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]                      # .../Investment
 RUNS = ROOT / "orchestration" / "machine-c-runs"
 CONTRACT = RUNS / "CONTRACT.md"
-SNAP = ROOT / "data" / "exports" / "snapshots" / "2026-12-04" / "snapshot.json"
 CAL = ROOT / "configs" / "calendar.yaml"
 REGISTRY = ROOT / "configs" / "registry.yaml"
-TODAY = date(2026, 12, 10)                  # ingest date fixed by the contract (ingested_on)
+PRIV_AGG = ROOT / "data" / "private" / "machine-c" / "orchestration" / "machine-c-runs" / "runs-out"
+DEFAULT_RECORDS = [RUNS / "runs-out" / "R1", RUNS / "runs-out" / "R2", PRIV_AGG / "R3"]
 
-ROUTES = ["R1", "R2", "R3"]
-SOURCE_LABEL = {
+
+def _die(msg):
+    sys.stderr.write("aggregate.py: ERROR: " + msg + "\n")
+    sys.exit(2)
+
+
+def _args():
+    ap = argparse.ArgumentParser(description="Aggregate Machine C record folders into aggregate.json.")
+    ap.add_argument("--records", action="append", metavar="DIR",
+                    help="folder with highlights.json + landing.json (repeatable; default R1, R2 repo, R3 private)")
+    ap.add_argument("--snapshot", metavar="PATH", help="snapshot.json (default: newest data/exports/snapshots/*/snapshot.json)")
+    ap.add_argument("--today", metavar="YYYY-MM-DD", help="date used for expiry and event classification (default: today)")
+    ap.add_argument("--out", metavar="DIR", default=str(PRIV_AGG / "AGG"), help="output folder for aggregate.json")
+    a = ap.parse_args()
+    folders = [Path(x).resolve() for x in a.records] if a.records else DEFAULT_RECORDS
+    for f in folders:
+        for n in ("highlights.json", "landing.json"):
+            if not (f / n).is_file():
+                _die(f"records folder {f} is missing {n}")
+    if a.snapshot:
+        snap_p = Path(a.snapshot).resolve()
+    else:
+        cands = sorted((ROOT / "data" / "exports" / "snapshots").glob("*/snapshot.json"))
+        if not cands:
+            _die("no snapshot found under data/exports/snapshots/*/snapshot.json; pass --snapshot")
+        snap_p = cands[-1]
+    if not snap_p.is_file():
+        _die(f"snapshot not found: {snap_p}")
+    try:
+        today = date.fromisoformat(a.today) if a.today else date.today()
+    except ValueError:
+        _die(f"--today must be YYYY-MM-DD, got {a.today}")
+    return folders, snap_p, today, Path(a.out).resolve()
+
+
+FOLDERS, SNAP, TODAY, OUTDIR = _args()
+ROUTES = [f.name for f in FOLDERS]
+if len(set(ROUTES)) != len(ROUTES):
+    _die("records folder names must be unique (folder name is the route key): " + ", ".join(ROUTES))
+SOURCE_LABEL_KNOWN = {
     "R1": {"title": "The Elephant In The Room", "author": "Michael Howell", "kind": "article"},
     "R2": {"title": "Markus Koch show (tech pressure)", "author": "Markus Koch", "kind": "video transcript"},
     "R3": {"title": "Chartzeit Eilmeldung: Neue Position", "author": "Chartzeit", "kind": "email trade idea"},
 }
+
+class _Label(dict):
+    def __missing__(self, k):
+        return {"title": k, "author": "", "kind": "records folder"}
+
+
+SOURCE_LABEL = _Label(SOURCE_LABEL_KNOWN)
 TYPES = ["rates_path", "inflation", "growth_recession", "sector_call", "single_name_idea", "dated_risk_event", "fx_commodity"]
 DIRECTIONS = ["up", "down", "neutral", "relative"]
 CONSUMERS = ["MachineA", "MachineB", "Report", "Owner", "Scorecard"]
@@ -293,22 +339,26 @@ def verify(rec):
 slots = load_slots()
 errors, warnings = [], []
 records, landings = [], []
-for r in ROUTES:
-    hp, lp = RUNS / "runs-out" / r / "highlights.json", RUNS / "runs-out" / r / "landing.json"
+seen_ids = {}
+for r, folder in zip(ROUTES, FOLDERS):
+    hp, lp = folder / "highlights.json", folder / "landing.json"
     H, L = json.loads(hp.read_text(encoding="utf-8")), json.loads(lp.read_text(encoding="utf-8"))
     ids = set()
     for h in H:
         for f in REC_FIELDS:
             if f not in h:
                 errors.append(f"{r}: record {h.get('id')} missing field {f}")
-        if not re.fullmatch(rf"{r}-H\d+", str(h.get("id"))):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+-H\d+", str(h.get("id"))):
             errors.append(f"{r}: bad id {h.get('id')}")
+        if h.get("id") in seen_ids:
+            _die(f"duplicate record id {h.get('id')} in {r} and {seen_ids[h.get('id')]}")
+        seen_ids[h.get("id")] = r
         if h.get("highlight_type") not in TYPES:
             errors.append(f"{h.get('id')}: bad highlight_type {h.get('highlight_type')}")
         if h.get("direction") not in DIRECTIONS:
             errors.append(f"{h.get('id')}: bad direction {h.get('direction')}")
-        if h.get("ingested_on") != "2026-12-10":
-            errors.append(f"{h.get('id')}: ingested_on is {h.get('ingested_on')}")
+        if iso(h.get("ingested_on")) is None:
+            errors.append(f"{h.get('id')}: ingested_on not ISO: {h.get('ingested_on')}")
         if h.get("expires_at") is None and not h.get("expiry_note"):
             errors.append(f"{h.get('id')}: expires_at null without expiry_note")
         for dfield in ("expires_at", "said_on"):
@@ -677,7 +727,7 @@ flow = {
 # ---------------------------------------------------------------- bottom line (code-built, numbers separately in counts)
 out = {
     "meta": {"today": TODAY.isoformat(), "snapshot_as_of": SNAP_ASOF, "snapshot_age_days": (TODAY - date.fromisoformat(SNAP_ASOF)).days,
-             "contract": "orchestration/machine-c-runs/CONTRACT.md", "snapshot": "data/exports/snapshots/2026-12-04/snapshot.json",
+             "contract": "orchestration/machine-c-runs/CONTRACT.md", "snapshot": SNAP.relative_to(ROOT).as_posix() if SNAP.is_relative_to(ROOT) else str(SNAP),
              "calendar": "configs/calendar.yaml", "generator": "runs-out/AGG/aggregate.py", "label_slots": sorted(LABEL_SLOTS)},
     "routes": {r: {**SOURCE_LABEL[r], "n_records": counts["records_by_route"][r], "n_landings": counts["landings_by_route"][r]} for r in ROUTES},
     "counts": counts,
@@ -694,7 +744,8 @@ out = {
               "portfolio": {"rows": portfolio, "gate": portfolio_gate, "multiplier_rule": "OPEN ACTION multiplies one cluster tilt by 0.80 (contract slot B2)"}},
     "flow": flow,
 }
-(HERE / "aggregate.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+OUTDIR.mkdir(parents=True, exist_ok=True)
+(OUTDIR / "aggregate.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
 
 c = counts
 print(f"records {c['records_total']} from {c['sources_total']} sources; landings {c['landings_total']}; slots used {c['slots_used']}")
