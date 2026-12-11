@@ -1,0 +1,58 @@
+{
+  "source": "C:\\GitDev\\Investment\\Sources\\The Elephant In The Room.md",
+  "method": "whitespace-normalised exact substring match; line = first source line of the match",
+  "records": [
+    {
+      "id": "R1",
+      "quote_found": true,
+      "quote_line_claimed": 5,
+      "quote_line_computed": 5,
+      "quote_line_ok": true,
+      "words": 10,
+      "max_25_words_ok": true,
+      "verified": true
+    },
+    {
+      "id": "R2",
+      "quote_found": true,
+      "quote_line_claimed": 73,
+      "quote_line_computed": 73,
+      "quote_line_ok": true,
+      "words": 14,
+      "max_25_words_ok": true,
+      "verified": true
+    },
+    {
+      "id": "R3",
+      "quote_found": true,
+      "quote_line_claimed": 127,
+      "quote_line_computed": 127,
+      "quote_line_ok": true,
+      "words": 8,
+      "max_25_words_ok": true,
+      "verified": true
+    },
+    {
+      "id": "R4",
+      "quote_found": true,
+      "quote_line_claimed": 152,
+      "quote_line_computed": 152,
+      "quote_line_ok": true,
+      "words": 13,
+      "max_25_words_ok": true,
+      "verified": true
+    },
+    {
+      "id": "R5",
+      "quote_found": true,
+      "quote_line_claimed": 152,
+      "quote_line_computed": 152,
+      "quote_line_ok": true,
+      "words": 5,
+      "max_25_words_ok": true,
+      "verified": true
+    }
+  ],
+  "verified_count": 5,
+  "total": 5
+}

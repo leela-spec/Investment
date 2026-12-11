@@ -1,0 +1,9 @@
+﻿| 20261210-192737 | RUN-00 | goose claude-sonnet-5-5 | turns<=10 | exit=0 cost_usd=0.0227 |
+| 20261210-192743 | RUN-03 | goose claude-sonnet-5-5 | turns<=60 | exit=0 cost_usd=0.7648 |
+| 20261210-192743 | RUN-02 | goose claude-sonnet-5-5 | turns<=60 | exit=0 cost_usd=1.5039 |
+| 20261210-192743 | RUN-01 | goose claude-sonnet-5-5 | turns<=60 | exit=0 cost_usd=1.6141 |
+| 20261210-194558 | RUN-04 | goose claude-sonnet-5-5 | turns<=35 | exit=0 cost_usd=0.4765 |
+| 20261210-195116 | R2 | goose claude-sonnet-5-5 | turns<=30 | exit=0 cost_usd=0.3345 |
+| 20261210-195116 | R3 | goose claude-sonnet-5-5 | turns<=30 | exit=0 cost_usd=0.4574 |
+| 20261210-221509 | R1 | goose claude-sonnet-5-5 | turns<=15 | exit=0 cost_usd=0.2583 |
+| 20261210-221706 | AGG | goose claude-sonnet-5-5 | turns<=50 | exit=0 cost_usd=1.0261 |

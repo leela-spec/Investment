@@ -19,7 +19,7 @@ tags: [ipos, machine-a, operator, specification, research, watch-register, life-
 - **The spec needs no edit in `ipos/evidence/email_adapter.py` or `scripts/fetch_research_emails.py` until Slice 4.** Classification runs at the register boundary. Slice 4 adds two one-line calls to those files after the other session commits them.
 - **The read side extends `ipos/history/research.py` and dashboard lane P6.** It adds columns and three small frames. It replaces nothing.
 
-Facts come from [01-time-tracking-inventory.md](01-time-tracking-inventory.md) ("inventory") and [02-user-stories.md](02-user-stories.md) ("stories", US-14 to US-24, Slice 2 table, owner questions Q3 and Q4). Overlap with Machine C uses its packet names in [docs/machine-c/](../../machine-c/spec.md) (read only; its owner questions are cited as MC-Q2 to MC-Q8 from `docs/machine-c/spec.md` section 6).
+Facts come from [01-time-tracking-inventory.md](01-time-tracking-inventory.md) ("inventory") and [02-user-stories.md](02-user-stories.md) ("stories", US-14 to US-24, Slice 2 table, owner questions Q3 and Q4). Overlap with Machine C uses its packet names in [docs/machine-c/](../../machine-c/spec.md) (read only; its owner questions are cited as MC-Q2 to MC-Q8 from `data/private/machine-c/docs/machine-c/spec.md` section 6).
 
 ## Scope and non-goals
 
@@ -127,7 +127,7 @@ Series are never inferred from free text. `series_ids` come only from the matche
 
 Outcome proposal: `item_class = ACTION` proposes `REVIEW`; `item_class = WATCH` proposes `WATCH`. Code MUST NOT propose `NO_IMPACT` (an unmapped item is not a no-impact item) or `HIGH_PRIORITY_REVIEW` (open item O7). Only the owner sets those two.
 
-Known weakness to show the owner: the substring mapper in `normalize_sector_cluster` can mislabel a company name as a sector (MC-Q5, `docs/machine-c/spec.md`: the Airbus and Daimler Truck case). A proposal is therefore only a proposal.
+Known weakness to show the owner: the substring mapper in `normalize_sector_cluster` can mislabel a company name as a sector (MC-Q5, `data/private/machine-c/docs/machine-c/spec.md`: the Airbus and Daimler Truck case). A proposal is therefore only a proposal.
 
 ### 2c. Config to add: `configs/research_mapping.yaml`
 

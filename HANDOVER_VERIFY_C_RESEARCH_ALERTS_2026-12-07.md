@@ -4,12 +4,14 @@ type: Handover
 id: IPOS-HANDOVER-VERIFY-C-RESEARCH-ALERTS-2026-12-07
 title: "Machine C (research to alert register): prove alerts are real, current and reach the decision"
 description: "Self-contained continuation prompt for Machine C only. Audits the Action/Watch Register contents and age, the sector-matching gap, missing expiry, the silent-failure catch-all, and the live email lane. Read-only until the operator says otherwise."
-status: draft
+status: superseded
 as_of: 2026-12-07
 tags: [ipos, machine-c, verification, handover, evidence-register]
 ---
 
 # Machine C: research to alert register
+
+> **Superseded 2026-12-11:** resume with `HANDOVER_MACHINE_C_CONTINUATION_2026-12-11.md`. This file stays as the check list and the owner's verdict log (section 4); the verdict log is unchanged.
 
 Start prompt for a new chat: **Open `HANDOVER_VERIFY_C_RESEARCH_ALERTS_2026-12-07.md` from `C:\GitDev\Investment` and carry it out. I am the owner and I am not a developer: explain every finding in plain words, show me the real file, and wait for my verdict before each next task. Change no file and write nowhere except the verdict log in this file without my word. Do not write to OpenProject.**
 
@@ -37,7 +39,7 @@ Consumer: `ipos/portfolio/decision.py`: `load_open_register_actions` (lines 147-
 Register right now, 7 notes: WATCH-IMF-GDP-001, WATCH-IMF-TRADE-001, WATCH-IMF-RATE-001 (created 2026-09-26, no evidence files); WATCH-LIVE-IMF-WATCH (2026-09-29, Karakeep item "IMF WEO July 2026 Update — IPOS vertical slice", metadata source `LOCAL_ACCEPTANCE_FIXTURE`); ACTION-CHARTZEIT-0e3f4541-BITCOINUSD (email dated 2025-11-27); ACTION-CHARTZEIT-543fa7ef-EURUSD (2025-12-03); WATCH-CHARTZEIT-a1391673-MACRO (2025-12-07).
 
 - The only two ACTION notes are from newsletters about a year old and still OPEN on 2026-12-07. A search for callers of `transition_status` (`grep -rn transition_status ipos scripts`) found only its definition and docs, so nothing retires notes.
-- Sector tagging gap: the stored topic is the raw text "Bitcoin (USD) (WKN: MH0085)". The keyword test in `decision.py:272-287` (TECH, CRYPTO, DIGITAL, HEALTH, BIOTECH, COMMODIT, ENERGY, DEFENSE, INDUSTRIAL) matches neither alert (replicated by hand). `ingest.py` `SECTOR_SYNONYMS` does include BITCOIN, but its result is not what gets stored. Snapshot shows `active_open_actions_count: 2` with `active_register_items: []` in every sector.
+- Sector tagging gap: the stored topic is the raw text "Bitcoin (USD) (WKN: [redacted, see data/private/machine-c])". The keyword test in `decision.py:272-287` (TECH, CRYPTO, DIGITAL, HEALTH, BIOTECH, COMMODIT, ENERGY, DEFENSE, INDUSTRIAL) matches neither alert (replicated by hand). `ingest.py` `SECTOR_SYNONYMS` does include BITCOIN, but its result is not what gets stored. Snapshot shows `active_open_actions_count: 2` with `active_register_items: []` in every sector.
 - `decision.py:160` `except Exception: return []` makes an unreadable register look like "no alerts".
 - Email lane today: `data/exports/email_fetch_status.json` timestamp 2026-12-07T13:05Z, success, `new_ingested: 0`. Weekly run 2026-12-05 stage `evidence_ingest`: "no evidence processed".
 

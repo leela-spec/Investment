@@ -1,0 +1,28 @@
+{
+  "duration_stance": -0.4401,
+  "RatesLiquidity_score": 27.9961,
+  "RatesLiquidity_tilt": -0.4401,
+  "DGS10": [
+    5.08,
+    false
+  ],
+  "T10Y2Y": [
+    0.22,
+    false
+  ],
+  "DFF": [
+    4.499,
+    true
+  ],
+  "regime": "CHOPPY",
+  "risk_budget": 26.924,
+  "next_fomc": null,
+  "last_fomc": "2026-12-09",
+  "days_since_last_fomc": 1,
+  "source_age_days": 264,
+  "snapshot_age_days": 6,
+  "sector_multiplier": "0.80",
+  "equity_stance": 0.4231,
+  "EquityRisk_score": 71.1538,
+  "GrowthRisk_score": 57.5
+}

@@ -1,0 +1,359 @@
+[
+  {
+    "record_id": "R1-H1",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=GLOBAL policy makers, direction=up, magnitude=null, horizon=null, source line 5",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71 (WatchItem has no direction, horizon or magnitude field)",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H1",
+    "slot": "A2",
+    "lands_as": "market-implied rate path stored beside the policy rate, to test 'bond markets think ... tighten'",
+    "consumer": "MachineA",
+    "next_reader": "owner (no reader; registry.yaml has DFF, DGS10, T10Y2Y, T10Y3M only; DGS2 is a registry_120.yaml:291 candidate)",
+    "numbers_needed": [
+      "FEED MISSING: fed funds futures / OIS (or DGS2 active in registry)",
+      "indicators[id=DFF].value",
+      "indicators[id=DFF].stale"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H1",
+    "slot": "A4",
+    "lands_as": "scenario overlay line: 'Source view: rates up. Computed duration stance: <value>'",
+    "consumer": "MachineA",
+    "next_reader": "owner (stance read from agg_module at ipos/export/snapshot.py:177; no overlay input exists)",
+    "numbers_needed": [
+      "stance vector: duration"
+    ],
+    "status": "BUILD",
+    "owner_decision": "May a sourced view be shown as a labelled scenario beside the computed duration stance, never replacing it (V0 open question 1)?"
+  },
+  {
+    "record_id": "R1-H1",
+    "slot": "A10",
+    "lands_as": "dated claim 'policy rates up' with frozen DFF baseline, scored at expiry",
+    "consumer": "Scorecard",
+    "next_reader": "ipos/forecast.py:21-23, 91-134 (no writer for a source claim)",
+    "numbers_needed": [
+      "indicators[id=DFF].value",
+      "FEED MISSING: horizon; source gives none"
+    ],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H1",
+    "slot": "A8",
+    "lands_as": "WATCH item text 'Howell: bond markets think policy makers will be forced to tighten' copied into snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H1",
+    "slot": "P_WATCH",
+    "lands_as": "row in Active Research Theses & Watch Register: quote, source, line 5",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H1",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "source expects: policy rates up | market shows: <implied path or stale DFF> | IPOS computes: duration stance | next event: <next central-bank meeting>",
+    "consumer": "Report",
+    "next_reader": "owner (new block; no code yet)",
+    "numbers_needed": [
+      "FEED MISSING: fed funds futures / OIS",
+      "indicators[id=DFF].value",
+      "indicators[id=DFF].stale",
+      "stance vector: duration",
+      "FEED MISSING: next meeting date after 2026-12-09 (configs/calendar.yaml:38-39)"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=GLOBAL, direction=down, magnitude='some 25bp' (10-2 spread narrowing), horizon=null, source line 73",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71 (WatchItem has no direction, horizon or magnitude field)",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "A7",
+    "lands_as": "contradiction rule 'source sees recession risk vs computed GrowthRisk score'",
+    "consumer": "MachineA",
+    "next_reader": "ipos/aggregate/contradictions.py:31 (evaluator whitelists 10 helpers; none reads the register)",
+    "numbers_needed": [
+      "module GrowthRisk score",
+      "indicators[id=T10Y2Y].value"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "A6",
+    "lands_as": "lower macro confidence while a sourced growth view disagrees with the computed stance",
+    "consumer": "MachineA",
+    "next_reader": "ipos/transforms/run.py:203-236 (confidence = staleness plus stability only)",
+    "numbers_needed": [
+      "module GrowthRisk score"
+    ],
+    "status": "BUILD",
+    "owner_decision": "Should a disagreeing sourced view lower macro confidence, and by how much (cap and expiry)?"
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "P_INDIC",
+    "lands_as": "T10Y2Y row of the Indicators table shows IPOS's own value and 4-week change beside the source's 'some 25bp since early February'",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:790-792",
+    "numbers_needed": [
+      "indicators[id=T10Y2Y].value",
+      "indicators[id=T10Y2Y].stale",
+      "FEED MISSING: per-series observation date (snapshot indicators carry a stale flag only)"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "A8",
+    "lands_as": "WATCH item text 'Howell: diverging rates and term premia suggest bond investors expect hikes and recession risk' copied into snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "P_WATCH",
+    "lands_as": "row in Active Research Theses & Watch Register: quote, source, line 73",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "A10",
+    "lands_as": "dated claim 'growth down / recession risk' scored at expiry against a frozen baseline",
+    "consumer": "Scorecard",
+    "next_reader": "ipos/forecast.py:21-23, 91-134 (no writer for a source claim)",
+    "numbers_needed": [
+      "module GrowthRisk score",
+      "FEED MISSING: horizon; source gives none"
+    ],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H2",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "source expects: recession risk | market shows: T10Y2Y value | IPOS computes: GrowthRisk score | next event: none stated",
+    "consumer": "Report",
+    "next_reader": "owner (new block; no code yet)",
+    "numbers_needed": [
+      "indicators[id=T10Y2Y].value",
+      "module GrowthRisk score"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H3",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=equities, direction=down, magnitude=null, horizon=null, source line 127",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71 (WatchItem has no direction, horizon or magnitude field)",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H3",
+    "slot": "A7",
+    "lands_as": "contradiction rule 'sourced view says equities down while the computed equity stance is positive'; same shape as EQ_vs_RATES",
+    "consumer": "MachineA",
+    "next_reader": "ipos/aggregate/contradictions.py:31; precedent report.md:214 (EQ_vs_RATES fires 8 of 10 weeks)",
+    "numbers_needed": [
+      "stance vector: equity",
+      "module EquityRisk score"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H3",
+    "slot": "P_CONTRA",
+    "lands_as": "new bullet in Contradictions: 'source expects further downward price action; IPOS equity stance positive'",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py (Contradictions panel; line depends on the A7 helper)",
+    "numbers_needed": [
+      "stance vector: equity",
+      "module EquityRisk score"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H3",
+    "slot": "A8",
+    "lands_as": "WATCH item text 'Howell: expect more volatility and further downward price action' copied into snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H3",
+    "slot": "P_WATCH",
+    "lands_as": "row in Active Research Theses & Watch Register: quote, source, line 127",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H3",
+    "slot": "A10",
+    "lands_as": "dated claim 'equities down' scored at expiry against a frozen SPX baseline",
+    "consumer": "Scorecard",
+    "next_reader": "ipos/forecast.py:21-23, 91-134 (no writer for a source claim)",
+    "numbers_needed": [
+      "FEED MISSING: horizon; source gives none",
+      "benchmark close at said_on (year not stated)"
+    ],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H4",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=short-to-mid-duration bonds, direction=relative, magnitude=null, horizon=null, source line 152",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71 (WatchItem has no direction, horizon or magnitude field)",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H4",
+    "slot": "A4",
+    "lands_as": "scenario overlay line: 'Source view: prefer short-to-mid duration. Computed duration stance: <value>'",
+    "consumer": "MachineA",
+    "next_reader": "owner (stance read from agg_module at ipos/export/snapshot.py:177; no overlay input exists)",
+    "numbers_needed": [
+      "stance vector: duration"
+    ],
+    "status": "BUILD",
+    "owner_decision": "May a sourced view be shown as a labelled scenario beside the computed duration stance, never replacing it (V0 open question 1)?"
+  },
+  {
+    "record_id": "R1-H4",
+    "slot": "A8",
+    "lands_as": "WATCH item text 'Howell: build cash; short-to-mid-duration bonds, utilities, consumer staples' copied into snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H4",
+    "slot": "P_WATCH",
+    "lands_as": "row in Active Research Theses & Watch Register: quote, source, line 152",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H4",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "source expects: shorter duration | IPOS computes: duration stance (same sign if negative) | next event: none stated",
+    "consumer": "Report",
+    "next_reader": "owner (new block; no code yet)",
+    "numbers_needed": [
+      "stance vector: duration"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H5",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=ENERGY_COMMODITIES (gold and commodities), direction=up, magnitude=null, horizon=null, condition copied, source line 152",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71 (WatchItem has no direction, horizon or magnitude field)",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": "Which default expiry applies to a record whose source states no horizon?"
+  },
+  {
+    "record_id": "R1-H5",
+    "slot": "B2",
+    "lands_as": "none unless the owner files the view as an OPEN sector ACTION; the existing x0.80 multiplier on ENERGY_COMMODITIES would then lower the tilt on a bullish call (wrong sign)",
+    "consumer": "MachineB",
+    "next_reader": "ipos/portfolio/decision.py:269-295, 352-356 (WATCH never reaches it; ingest.py:293 maps a cluster only for ACTION)",
+    "numbers_needed": [
+      "FEED MISSING: owner-approved ACTION filing"
+    ],
+    "status": "EXISTS",
+    "owner_decision": "Is a 0.80 penalty acceptable on a bullish ACTION, or must the sign follow the call (V0 open question 2)?"
+  },
+  {
+    "record_id": "R1-H5",
+    "slot": "A8",
+    "lands_as": "WATCH item text 'Howell: gold and commodities look underpinned' copied into snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H5",
+    "slot": "P_WATCH",
+    "lands_as": "row in Active Research Theses & Watch Register: quote, source, line 152",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R1-H5",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "source expects: gold and commodities supported | market shows: FEED MISSING | next event: none stated",
+    "consumer": "Report",
+    "next_reader": "owner (new block; no code yet)",
+    "numbers_needed": [
+      "FEED MISSING: gold price or real-yield series (no baseline wired)"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  }
+]

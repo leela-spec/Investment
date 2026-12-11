@@ -1,0 +1,102 @@
+[
+  {
+    "id": "R1-H1",
+    "highlight_type": "rates_path",
+    "entity": "GLOBAL policy makers (central banks, policy rates)",
+    "direction": "up",
+    "magnitude": null,
+    "horizon": null,
+    "condition": null,
+    "stated_confidence": "Think (headline); 'suggests' (line 73)",
+    "quote": "Bond Markets Think Policy Makers Will Be Forced To Tighten",
+    "locator": {
+      "path": "Sources/The Elephant In The Room.md",
+      "line": 5
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Source states no horizon or event date; said_on is null because the article shows '21. MÄRZ UM 19:37' without a year. Default expiry for null horizons is an owner decision (RUN-04 gap 4). (RUN-04 R1)",
+    "why_it_matters": "The source says bond markets expect central banks to tighten; this is the one view type with a clean market baseline (fed funds futures or OIS), which IPOS does not yet have."
+  },
+  {
+    "id": "R1-H2",
+    "highlight_type": "growth_recession",
+    "entity": "GLOBAL economy (growth, via term premia and yield curve)",
+    "direction": "down",
+    "magnitude": "some 25bp",
+    "horizon": null,
+    "condition": null,
+    "stated_confidence": "suggests that",
+    "quote": "bond investors expect policy makers to hike rates and potentially push economies towards recession.",
+    "locator": {
+      "path": "Sources/The Elephant In The Room.md",
+      "line": 73
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Source states no horizon or event date; said_on is null because the article shows '21. MÄRZ UM 19:37' without a year. Default expiry for null horizons is an owner decision (RUN-04 gap 4). (RUN-04 R2)",
+    "why_it_matters": "It reads a flattening US curve (10-2 spread narrowed by some 25bp since early February) as recession risk, which IPOS can check against its own T10Y2Y series and GrowthRisk module."
+  },
+  {
+    "id": "R1-H3",
+    "highlight_type": "sector_call",
+    "entity": "equities (risk assets, no sector named)",
+    "direction": "down",
+    "magnitude": null,
+    "horizon": null,
+    "condition": null,
+    "stated_confidence": "expect",
+    "quote": "expect more volatility and further downward price action.",
+    "locator": {
+      "path": "Sources/The Elephant In The Room.md",
+      "line": 127
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Source states no horizon or event date; said_on is null because the article shows '21. MÄRZ UM 19:37' without a year. Default expiry for null horizons is an owner decision (RUN-04 gap 4). (RUN-04 R3)",
+    "why_it_matters": "It points against IPOS's own positive equity stance, so it is a candidate for an owner-approved, capped and expiring contradiction line."
+  },
+  {
+    "id": "R1-H4",
+    "highlight_type": "sector_call",
+    "entity": "short-to-mid-duration bonds (with cash, utilities, consumer staples)",
+    "direction": "relative",
+    "magnitude": null,
+    "horizon": null,
+    "condition": null,
+    "stated_confidence": "unchanged, and, if anything, reinforced by events",
+    "quote": "Start to build cash; short-to-mid-duration bonds, and positions in utilities and consumer staples.",
+    "locator": {
+      "path": "Sources/The Elephant In The Room.md",
+      "line": 152
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Source states no horizon or event date; said_on is null because the article shows '21. MÄRZ UM 19:37' without a year. Default expiry for null horizons is an owner decision (RUN-04 gap 4). (RUN-04 R4)",
+    "why_it_matters": "A preference for shorter duration has the same sign as the IPOS duration stance, so it can be shown as agreement without changing any number."
+  },
+  {
+    "id": "R1-H5",
+    "highlight_type": "fx_commodity",
+    "entity": "ENERGY_COMMODITIES (gold and commodities)",
+    "direction": "up",
+    "magnitude": null,
+    "horizon": null,
+    "condition": "Looking through inevitable short-term weakness as leveraged positions unwind",
+    "stated_confidence": "look underpinned",
+    "quote": "gold and commodities look underpinned.",
+    "locator": {
+      "path": "Sources/The Elephant In The Room.md",
+      "line": 152
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Source states no horizon or event date; said_on is null because the article shows '21. MÄRZ UM 19:37' without a year. Default expiry for null horizons is an owner decision (RUN-04 gap 4). (RUN-04 R5)",
+    "why_it_matters": "No gold or real-yield feed is wired, so the owner sees it as a watch item only."
+  }
+]

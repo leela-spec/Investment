@@ -1,0 +1,126 @@
+{
+  "schema": "RUN-03 §1.2 field set; highlight types from RUN-03 §5",
+  "extractor": "RUN-04 pilot, LLM extraction, quotes verified by code (verify_quotes.py)",
+  "source_note": "Source gives the date only as '21. MÄRZ UM 19:37' (no year). No record below carries a stated horizon, so expires_at is null for all, with a reason.",
+  "records": [
+    {
+      "id": "R1",
+      "highlight_type": "Rates-path view",
+      "entity": "Central banks, major markets (policy rates)",
+      "direction": "up",
+      "magnitude": null,
+      "horizon": null,
+      "condition": null,
+      "stated_confidence": "Think (headline); 'suggests' (body, line 73)",
+      "quote": "Bond Markets Think Policy Makers Will Be Forced To Tighten",
+      "quote_line": 5,
+      "source": {
+        "author": "MICHAEL HOWELL",
+        "title": "The Elephant In The Room",
+        "path": "Sources/The Elephant In The Room.md"
+      },
+      "said_on": "21. MÄRZ UM 19:37",
+      "ingested_on": "2026-12-10",
+      "expires_at": null,
+      "expires_reason": "Source states no horizon and no meeting date; default expiry rule is an owner decision (RUN-03 §5: expires_at mandatory).",
+      "receiver": "A",
+      "why_it_matters": "It is a claim about the policy-rate path, which is the one view type with a clean market baseline (fed funds futures or OIS)."
+    },
+    {
+      "id": "R2",
+      "highlight_type": "Growth / recession view",
+      "entity": "Global economy (growth, via bond term premia and yield curve)",
+      "direction": "down",
+      "magnitude": {
+        "value": 25,
+        "unit": "bp",
+        "text": "US 10-2 spread narrowed by some 25bp since early February (source line 73; not part of the quote)"
+      },
+      "horizon": null,
+      "condition": null,
+      "stated_confidence": "suggests that",
+      "quote": "bond investors expect policy makers to hike rates and potentially push economies towards recession.",
+      "quote_line": 73,
+      "source": {
+        "author": "MICHAEL HOWELL",
+        "title": "The Elephant In The Room",
+        "path": "Sources/The Elephant In The Room.md"
+      },
+      "said_on": "21. MÄRZ UM 19:37",
+      "ingested_on": "2026-12-10",
+      "expires_at": null,
+      "expires_reason": "Source states no horizon for the recession risk.",
+      "receiver": "A",
+      "why_it_matters": "It names a growth-risk reading of a flattening US curve that IPOS can check against its own T10Y2Y series and GrowthRisk module."
+    },
+    {
+      "id": "R3",
+      "highlight_type": "Sector / asset-class call",
+      "entity": "Risk assets broadly (equities)",
+      "direction": "down",
+      "magnitude": null,
+      "horizon": null,
+      "condition": "Driver given by the source: faltering Global Liquidity cycle; short-term unwinding of leveraged positions expected.",
+      "stated_confidence": "expect",
+      "quote": "expect more volatility and further downward price action.",
+      "quote_line": 127,
+      "source": {
+        "author": "MICHAEL HOWELL",
+        "title": "The Elephant In The Room",
+        "path": "Sources/The Elephant In The Room.md"
+      },
+      "said_on": "21. MÄRZ UM 19:37",
+      "ingested_on": "2026-12-10",
+      "expires_at": null,
+      "expires_reason": "Source states no horizon.",
+      "receiver": "B",
+      "why_it_matters": "It points against IPOS's own equity read, so it is a candidate for an owner-approved, capped and expiring watch flag."
+    },
+    {
+      "id": "R4",
+      "highlight_type": "Sector / asset-class call",
+      "entity": "Bond duration (short-to-mid maturities)",
+      "direction": "relative",
+      "magnitude": null,
+      "horizon": null,
+      "condition": "Part of a risk-off de-risking recommendation that the source calls 'unchanged'.",
+      "stated_confidence": "recommendations are unchanged, and, if anything, reinforced",
+      "quote": "Start to build cash; short-to-mid-duration bonds, and positions in utilities and consumer staples.",
+      "quote_line": 152,
+      "source": {
+        "author": "MICHAEL HOWELL",
+        "title": "The Elephant In The Room",
+        "path": "Sources/The Elephant In The Room.md"
+      },
+      "said_on": "21. MÄRZ UM 19:37",
+      "ingested_on": "2026-12-10",
+      "expires_at": null,
+      "expires_reason": "Source states no horizon.",
+      "receiver": "B",
+      "why_it_matters": "A preference for shorter duration lines up in sign with the IPOS duration stance, so it can be shown as agreement without changing any number."
+    },
+    {
+      "id": "R5",
+      "highlight_type": "FX / commodity view",
+      "entity": "Gold and commodities",
+      "direction": "up",
+      "magnitude": null,
+      "horizon": null,
+      "condition": "Looking through inevitable short-term weakness as leveraged positions unwind.",
+      "stated_confidence": "look underpinned",
+      "quote": "gold and commodities look underpinned.",
+      "quote_line": 152,
+      "source": {
+        "author": "MICHAEL HOWELL",
+        "title": "The Elephant In The Room",
+        "path": "Sources/The Elephant In The Room.md"
+      },
+      "said_on": "21. MÄRZ UM 19:37",
+      "ingested_on": "2026-12-10",
+      "expires_at": null,
+      "expires_reason": "Source states no horizon.",
+      "receiver": "W",
+      "why_it_matters": "No baseline (forward or real-yield feed) is wired for gold, so the owner sees it as a watch item only."
+    }
+  ]
+}
