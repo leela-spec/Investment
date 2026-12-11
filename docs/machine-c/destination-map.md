@@ -44,8 +44,8 @@ Real inputs (Markt-Bericht, `extracted_text.txt`, pages): **Nvidia** (p22: level
 |---|---|---|
 | 0 Resolve name to instrument | MISSING. Text "NVIDIA (LONG) BASISWERT 918422" has no code path to ISIN `US67066G1040` or `NVDA` | `instrument` record fields: `wkn`, `isin?`, `yahoo_symbol?`, `name`; resolver over broker CSV WKN column + `portfolio_mapping.yaml` + `alert_universe.yaml`; unresolved list shown to the owner |
 | (a) Watchlist entry | Crude: mail trade box only (`email_adapter.py`); the PDF yields one letterhead note (test run). Records could land in the register, but `WatchItem` has no instrument key, expiry or levels (`schemas.py:59-71`) | New record kind `instrument_view` (author, page, quote, levels, setup, expiry) displayed in a "Research candidates" panel; register not needed for v0 (typed fields blocked by owner decision 1 and by the one-owner rule for `register.py`) |
-| (b) Chart-level alerts | MISSING. Symbol must be in the universe, then lines only from TickView | v1: report block "Levels to draw in TickView" per universe symbol (operator draws; zero spec change). v2: Machine C `levels` file read as a second line source (changes R-LINES-02 scope; owner decision) |
-| (c) Note beside an existing holding | MISSING. 0 of 7 probe topics reach the stock row; the Nvidia row shows `HOLD` plus a code template | After step 0: "Research" cell in the Action Matrix row (`html.py:522`, `report.py:92`): headline, levels, expiry, source+page. Display only; must **not** feed the x0.80 factor (a bullish idea would penalise its own sector) |
+| (b) Chart-level alerts | MISSING. Symbol must be in the universe, then lines only from TickView | **Owner D1 (2026-12-11): IPOS draws the line.** New second line source: Machine C `levels` file (symbol, value, kind, label 'research', source+page, expiry) read by LINES next to TickView drawings; changes the R-LINES-02 / `lines.py:1-8` scope (spec edit first). Stop-gap until built: report block 'levels to draw in TickView' |
+| (c) Note beside an existing holding | MISSING. 0 of 7 probe topics reach the stock row; the Nvidia row shows `HOLD` plus a code template | After step 0: 'Research' cell in the Action Matrix row (`html.py:522`, `report.py:92`): headline, levels, expiry, source+page. **Owner D3: research may also move weights**, so step 2 needs an instrument-level multiplier with caps and expiry; today's x0.80 (`decision.py:352-356`) is sector-wide and penalty-only, and a bullish idea would penalise its own sector. Ship display first |
 | (d) Instrument in alert universe | EXISTS, manual. Owner edits YAML; NBIS skipped; 6 named stocks absent | Generate `proposed additions` (symbol guess, calendar, `needs_owner_check: true`) from unresolved records; the owner confirms by editing; reuses the existing skip rule (`config.py:93`) |
 
 ## 4. Ranked builds (operator value first)
@@ -54,23 +54,23 @@ Real inputs (Markt-Bericht, `extracted_text.txt`, pages): **Nvidia** (p22: level
 |---|---|---|---|---|
 | 1 | **Record loader + PDF-aware verifier + instrument fields** (S1; add `page`/`sha256` locator branch; add `instrument`, `levels`, `setup` fields and re-extract pages 19-29 of the Markt-Bericht) | M | nothing (`aggregate.py:270,327` crash on PDF locators) | nothing yet, but unblocks 2-8 |
 | 2 | **Instrument resolver** WKN/ISIN/name to holding flag, Yahoo symbol, sector, universe status | S-M | 1 (fields); broker CSV, `portfolio_mapping.yaml`, `alert_universe.yaml` | "Unresolved names" list |
-| 3 | **Research cell on holdings** in the Action Matrix (html and md, display only) | M | 1, 2 | Nvidia/Nebius/Lumentum rows carry the latest source view, levels, expiry |
+| 3 | **Research cell on holdings** in the Action Matrix (html and md), then **per-instrument weight effect** (owner D3) with caps, expiry and a policy for bullish views | M, then L | 1, 2; expiry (owner decision 1); Machine B policy OD-2 | Nvidia, Nebius, Lumentum rows carry the source view, levels, expiry; later a stated weight effect |
 | 4 | **Research candidates panel** (named stocks not held: levels, author's stop/target, expiry, source words; `FEED MISSING` visible) = `P_HIGHLIGHT` stock half | M | 1, 2 | Rheinmetall, Siemens Energy, Amazon etc. appear in the weekly report |
 | 5 | **Universe proposals** (stocks named in research, not in universe) and the NBIS/KPTI/NVO decision | S | 2; owner edit | "Add to alert universe?" list; chart rules start for confirmed symbols |
-| 6 | **Levels to draw in TickView** block (v1) then research-level line source (v2, spec change) | S then L | 5 (symbol must be in universe) | Hourly alert when price nears a research level |
+| 6 | **Research-level line source in LINES** (owner D1: IPOS draws it; spec edit of R-LINES-02 scope first); stop-gap: 'levels to draw in TickView' block (S) | L (S stop-gap) | 5 (symbol must be in universe); spec change | Hourly alert when price nears a research level, labelled 'research' |
 | 7 | **Dated events proposals** (11 Dec funding, 1+3 Dec hearings, earnings) printed for the owner to paste into `calendar.yaml`; add category `earnings` | S | 1; owner dates (agent never invents) | Events panel lists them |
 | 8 | **Index/commodity level distance** beside Indicators (SPX/NDX/RUT/DAX/GOLD/WTI/EURUSD; add Dow, Bitcoin) + A1 reader | M | 1; registry change set (shared with Machine A D1) | "S&P 500: 56.93 pts below source's 7.354 200-day line" |
 
-Guard to land with 3: stop `ingest.py:295` turning a stock ACTION into a sector penalty, and keep `OrderTicket` (`order_staging.py:45`) free of research (information-only rule).
+Guard to land with 3: stop `ingest.py:295` turning a stock ACTION into a sector penalty; keep `OrderTicket` (`order_staging.py:45`) free of research (information-only rule); a research weight effect must show 'from research' in the rationale and never create a ticket.
 
 ## 5. Contract gaps found (CONTRACT.md sections 2-4)
 
-- Record fields missing: `wkn`, `isin`, `yahoo_symbol`, `instrument_name`, `levels[]` (`kind` support/resistance/target/stop, `value`, `unit`, `timeframe`), `setup` (author's entry/stop/target, labelled as source words), `held` (derived by code, never by the LLM).
+- Record fields missing: `wkn`, `isin`, `yahoo_symbol`, `instrument_name`, `levels[]` (`kind` support/resistance/target/stop, `value`, `unit`, `timeframe`), `setup` (author's entry/stop/target, labelled as source words), `vehicle` (owner D2: author's certificate WKN, cap, entry, evaluation date, stored as source words beside the stock's levels), `held` (derived by code, never by the LLM).
 - Slots missing: `W1` watchlist, `L1` chart level, `U1` universe proposal, `B-note` holding note, `E1` event proposal, `P_HOLDINGS_RESEARCH`, `P_CANDIDATES`.
 - Rule conflict: `CONTRACT.md:96` forbids "no order, ticket or buy/sell instruction anywhere" and `:94` forbids holdings names; both blocked extracting pages 19-29. Owner ruling 2026-12-11 allows holdings and trade recommendations in the repo (`AGENTS.md`), so the contract needs a line: author's setup stays as attributed source words, never an IPOS instruction.
 
-## 6. Open owner decisions (asked in chat, user stories in the session)
+## 6. Owner decisions (answered in chat 2026-12-11; all three differ from the recommended default)
 
-- **D1 Level alerts:** draw-list for you to draw in TickView (recommended first) or IPOS creates the line itself (needs spec change)?
-- **D2 Which prices:** record only the underlying's levels (Nebius 75,50 USD) or also the author's certificate prices (cap 90 USD, WKN BE4X02)? Recommended: underlying only.
-- **D3 Holding note:** display only (recommended) or may a research view change Machine B weights?
+- **D1 Level alerts:** IPOS creates the line itself, labelled 'research' (not a draw-list). Consequence: LINES gets a second source; edit `line-source.md` R-LINES-02 scope and the 'TickView is the drawing tool only' ruling (chart-alerts handover HC-02) first.
+- **D2 Which prices:** record the stock's levels and the author's certificate setup (cap, entry, WKN, evaluation date). Consequence: `vehicle` field; the certificate is never an IPOS ticket or instruction.
+- **D3 Effect:** research may move Machine B weights. Consequence: needs an instrument-level rule with caps and expiry (owner decision 1) before any weight moves; display ships first (build 3).
