@@ -35,7 +35,7 @@ Exit codes: 0 done, 2 at least one document pending (Sonnet unavailable; reason 
 
 The extraction will run on a server, unattended. Interactive sign-in (`claude auth login`) is a laptop convenience only. Use a credential in the environment of the scheduled job:
 
-- `CLAUDE_CODE_OAUTH_TOKEN`: long-lived token from `claude setup-token` (subscription), created once on any machine.
+- `CLAUDE_CODE_OAUTH_TOKEN`: long-lived token from `claude setup-token` (subscription), created once on any machine. The script also reads this key (and `ANTHROPIC_API_KEY`) from the git-ignored repo `.env`, only those two keys, and passes them to the `claude` subprocess through its environment; the value is never printed or put on a command line.
 - `ANTHROPIC_API_KEY`: API billing; the runner then adds `--bare` (no CLAUDE.md, no hooks).
 - Checked 2026-12-11 on the owner's laptop: `claude auth status` shows `loggedIn: false` (OAuth expired) in a clean environment and inside the desktop session, so a live Sonnet run did not happen. The same code path is covered by tests with a fake runner.
 

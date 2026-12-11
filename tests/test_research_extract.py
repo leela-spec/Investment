@@ -407,7 +407,7 @@ def test_server_mode_headless_credentials(monkeypatch):
     """On a server nobody runs `claude auth login`: a credential in the environment is enough and API-key mode uses --bare."""
     for k in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
         monkeypatch.delenv(k, raising=False)
-    assert ClaudeCliRunner.headless_credential() is None
+    assert ClaudeCliRunner(exe="claude").headless_credential() is None
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "x")
     calls = []
     r = ClaudeCliRunner(exe="claude", run=lambda cmd, **k: calls.append(cmd) or _proc(json.dumps({"structured_output": {"items": []}})))
@@ -464,3 +464,22 @@ def test_pdf_spaced_level_keeps_printed_form_and_parses(store):
     recs = gate([_cand(layout, q=q, levels=lv)], layout, doc, {}, {"DAX"}, "2026-12-11")[0]
     lvl = recs[0]["levels"][0]
     assert lvl["value"] == 26400.0 and lvl["value_text"] == "26.400" and lvl["printed"] == "26 .400"
+
+
+def test_credential_from_dotenv_goes_to_subprocess_env_only(monkeypatch, tmp_path):
+    for k in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text('FRED_API_KEY=other\n# c\nCLAUDE_CODE_OAUTH_TOKEN="sk-test-secret"\n', encoding="utf-8")
+    seen = {}
+
+    def fake(cmd, **kw):
+        seen.update(cmd=cmd, env=kw.get("env"))
+        return _proc(json.dumps({"structured_output": {"items": []}}))
+    r = ClaudeCliRunner(exe="claude", run=fake, env_file=env_file)
+    assert r.headless_credential() == "CLAUDE_CODE_OAUTH_TOKEN"
+    r.preflight()                                              # no `auth status` call needed
+    r.run("s", "u", {})
+    assert seen["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-test-secret" and "FRED_API_KEY" not in seen["env"]
+    assert not any("sk-test-secret" in str(c) for c in seen["cmd"])        # never on a command line
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in __import__("os").environ        # the process environment is not modified

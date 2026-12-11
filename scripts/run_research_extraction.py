@@ -56,7 +56,7 @@ def main(argv=None) -> int:
             print(f"would process {d.doc_id} -> {d.records_name} (state: {D.extraction_state(d, a.records_root)})")
         print(f"dry run: {len(ids)} document(s) would be processed")
         return 0
-    runner = None if a.no_llm else ClaudeCliRunner(model=a.model)
+    runner = None if a.no_llm else ClaudeCliRunner(model=a.model, env_file=ROOT / ".env")
     today = a.ingested_on or dt.date.today().isoformat()
     pending, errors, last = 0, 0, None
     for ref in ids:

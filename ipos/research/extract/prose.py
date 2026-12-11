@@ -86,19 +86,33 @@ class LlmResult:
 class ClaudeCliRunner:
     """`claude -p` in print mode: no tools, no customizations (CLAUDE.md, hooks, MCP), JSON output against a schema."""
 
+    CRED_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
+
     def __init__(self, exe: str | None = None, model: str = "sonnet", max_turns: int = 2, timeout: int = 420,
-                 budget_per_call_usd: float = 1.5, run=subprocess.run):
+                 budget_per_call_usd: float = 1.5, run=subprocess.run, env_file: Path | None = None):
         self.exe = exe or shutil.which("claude") or shutil.which("claude.exe")
         self.model, self.max_turns, self.timeout, self.budget, self._run = model, max_turns, timeout, budget_per_call_usd, run
+        self.env_file = env_file
 
-    @staticmethod
-    def headless_credential() -> str | None:
-        """Server mode: a credential in the environment needs no interactive login.
-        ANTHROPIC_API_KEY (API billing; the CLI then runs with --bare) or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`, once, anywhere)."""
-        if os.environ.get("ANTHROPIC_API_KEY"):
-            return "ANTHROPIC_API_KEY"
-        if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
-            return "CLAUDE_CODE_OAUTH_TOKEN"
+    def _env(self) -> dict:
+        """Environment for the subprocess: the process environment plus the two credential keys from the git-ignored .env
+        (only those two; the process environment wins). The value is never logged or put on a command line."""
+        env = dict(os.environ)
+        if self.env_file and Path(self.env_file).is_file():
+            for line in Path(self.env_file).read_text(encoding="utf-8").splitlines():
+                key, sep, val = line.strip().partition("=")
+                key, val = key.strip(), val.strip().strip("\"'")
+                if sep and key in self.CRED_KEYS and val and not env.get(key):
+                    env[key] = val
+        return env
+
+    def headless_credential(self) -> str | None:
+        """Server mode: a credential in the environment (or .env) needs no interactive login.
+        CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`, once, anywhere) or ANTHROPIC_API_KEY (API billing; runs with --bare)."""
+        env = self._env()
+        for k in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
+            if env.get(k):
+                return k
         return None
 
     def preflight(self) -> None:
@@ -107,7 +121,8 @@ class ClaudeCliRunner:
         if self.headless_credential():
             return                                   # a call decides; `claude auth status` only knows interactive logins
         try:
-            p = self._run([self.exe, "auth", "status"], capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace")
+            p = self._run([self.exe, "auth", "status"], capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace",
+                          env=self._env())
         except (OSError, subprocess.SubprocessError) as ex:
             raise LlmUnavailable(f"claude auth status failed to run: {ex}", "cli_error")
         try:
@@ -121,14 +136,14 @@ class ClaudeCliRunner:
         if not self.exe:
             raise LlmUnavailable("claude CLI not found on PATH", "cli_missing")
         cmd = [self.exe, "-p", "--model", self.model, "--max-turns", str(self.max_turns), "--output-format", "json", "--tools", "",
-               "--bare" if os.environ.get("ANTHROPIC_API_KEY") else "--safe-mode",
+               "--bare" if self._env().get("ANTHROPIC_API_KEY") else "--safe-mode",
                "--no-session-persistence", "--system-prompt", system, "--json-schema", json.dumps(schema),
                "--max-budget-usd", str(self.budget)]
         t0 = time.time()
         try:
             with tempfile.TemporaryDirectory(prefix="ipos_extract_") as cwd:
                 p = self._run(cmd, input=user, capture_output=True, text=True, timeout=self.timeout, cwd=cwd,
-                              encoding="utf-8", errors="replace")
+                              encoding="utf-8", errors="replace", env=self._env())
         except subprocess.TimeoutExpired:
             raise LlmUnavailable(f"claude call timed out after {self.timeout}s", "timeout")
         except OSError as ex:
