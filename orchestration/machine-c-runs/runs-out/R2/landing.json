@@ -1,0 +1,442 @@
+[
+  {
+    "record_id": "R2-H1",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=US, direction=up, magnitude='4,74 Prozent', horizon=null, source segment 3",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71 (WatchItem has no direction or magnitude field)",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H1",
+    "slot": "A1",
+    "lands_as": "watch pair (metric=DGS10, threshold=4.74) on the register item; code compares it with the latest DGS10 value",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:70-71 (no reader today)",
+    "numbers_needed": [
+      "indicators[id=DGS10].value",
+      "indicators[id=DGS10].stale"
+    ],
+    "status": "UNUSED",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H1",
+    "slot": "A8",
+    "lands_as": "WATCH item text 'US 10y yield 4,74 Prozent, rising (Markus Koch show, seg 3)' copied into snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H1",
+    "slot": "P_WATCH",
+    "lands_as": "row in Active Research Theses & Watch Register: quote plus segment 3 and t_start 20.42",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H1",
+    "slot": "P_INDIC",
+    "lands_as": "DGS10 row of the Indicators table shows IPOS's own value beside the source number; snapshot 2026-12-04 is dated after the show, so it is not a same-day comparison",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:790-792",
+    "numbers_needed": [
+      "indicators[id=DGS10].value",
+      "indicators[id=DGS10].delta_4w",
+      "indicators[id=DGS10].score"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H1",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "line 'Source says: US 10y 4,74 Prozent. Market shows: IPOS DGS10 value. IPOS computes: RatesLiquidity score, duration stance. Next event: FOMC date'",
+    "consumer": "Report",
+    "next_reader": "owner (block not built; spec in runs-out/RUN-02_machine_map.md:171)",
+    "numbers_needed": [
+      "indicators[id=DGS10].value",
+      "modules[module=RatesLiquidity].score",
+      "overall.stance_vector.duration",
+      "events[name=FOMC decision].date"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H2",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=US 30y, direction=up, magnitude='fast 5,3 Prozent; höchsten Niveau seit 19 Jahren'",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H2",
+    "slot": "A1",
+    "lands_as": "watch pair (metric=DGS30, threshold=5.3) on the register item",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:70-71 (no reader today)",
+    "numbers_needed": [
+      "FEED MISSING: DGS30 is a candidate in configs/registry_120.yaml:357, absent from configs/registry.yaml; the active set has DGS10 only"
+    ],
+    "status": "UNUSED",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H2",
+    "slot": "A8",
+    "lands_as": "WATCH item 'US 30y yield near 5,3 Prozent, 19-year high (seg 4)' copied into snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H2",
+    "slot": "P_WATCH",
+    "lands_as": "row in Watch Register with quote, segment 4, t_start 29.78",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H2",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "'Source says' line for the 30-year yield; 'market shows' stays empty until a 30-year series is active",
+    "consumer": "Report",
+    "next_reader": "owner (block not built)",
+    "numbers_needed": [
+      "FEED MISSING: US 30-year yield series (DGS30) not active"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H3",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=FED, direction=neutral (no hike), magnitude='72 Prozent der befragten Teilnehmer', horizon='vor den Zwischenwahlen im November', expires_at=2026-11-30",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H3",
+    "slot": "A2",
+    "lands_as": "market-implied expectation beside the policy rate, to test the 'no hike' view against what the market prices",
+    "consumer": "MachineA",
+    "next_reader": "owner (series not built)",
+    "numbers_needed": [
+      "FEED MISSING: fed funds futures / OIS / SOFR; DGS2 only a candidate (configs/registry_120.yaml:291); DFF is the policy rate, stale in snapshot report",
+      "indicators[id=DFF].value",
+      "indicators[id=DFF].stale"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H3",
+    "slot": "A7",
+    "lands_as": "contradiction rule: sourced view 'no hike' (survey) vs computed stance, paired with the long-yield rise in H1/H2; precedent EQ_vs_RATES in configs/contradictions.yaml",
+    "consumer": "MachineA",
+    "next_reader": "ipos/aggregate/contradictions.py (helper whitelist; no helper reads the register)",
+    "numbers_needed": [
+      "modules[module=RatesLiquidity].score",
+      "overall.stance_vector.duration",
+      "indicators[id=DGS10].value"
+    ],
+    "status": "EXISTS",
+    "owner_decision": "Which stance dimension and threshold counts as a disagreement with a survey view that is not the host's own."
+  },
+  {
+    "record_id": "R2-H3",
+    "slot": "A10",
+    "lands_as": "forecast scorecard entry: claim 'no hike before 2026-11-30', frozen baseline DFF at ingest, resolved by DFF at expiry",
+    "consumer": "MachineA",
+    "next_reader": "ipos/forecast.py:91-134 (fed only by system tilts today)",
+    "numbers_needed": [
+      "indicators[id=DFF].value",
+      "FEED MISSING: DFF is stale (9 of 22 inputs frozen per docs/machine-a/spec.md:25), so a hold/hike score would be invalid until refreshed"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H3",
+    "slot": "A9",
+    "lands_as": "calendar link from the claim to FOMC dates in configs/calendar.yaml (2026-09-16 and 2026-10-28 fall inside the horizon); midterm date not in calendar",
+    "consumer": "MachineA",
+    "next_reader": "ipos/econ_calendar.py:42; ipos/export/snapshot.py:393",
+    "numbers_needed": [
+      "events[name=FOMC decision].date"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H3",
+    "slot": "P_CONTRA",
+    "lands_as": "bullet in Contradictions: 'survey says no hike vs rising long yields / computed stance'",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:402-404",
+    "numbers_needed": [
+      "modules[module=RatesLiquidity].score",
+      "overall.stance_vector.duration"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H3",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "'Source expects no hike before the November midterms (72 Prozent of survey). Market shows: FEED MISSING. IPOS computes: duration stance. Next event: FOMC'",
+    "consumer": "Report",
+    "next_reader": "owner (block not built)",
+    "numbers_needed": [
+      "FEED MISSING: fed funds futures / OIS",
+      "overall.stance_vector.duration",
+      "events[name=FOMC decision].date"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H4",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=TECHNOLOGY_AI, direction=neutral (crowding, not price), magnitude='82 Prozent im Juli, jetzt 53 Prozent'",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H4",
+    "slot": "A8",
+    "lands_as": "WATCH item 'long global semiconductors still most crowded trade, 82 to 53 Prozent' in snapshot.action_watch_register",
+    "consumer": "MachineA",
+    "next_reader": "ipos/export/snapshot.py:430-441",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H4",
+    "slot": "P_WATCH",
+    "lands_as": "row in Watch Register under topic TECHNOLOGY_AI with segment 37, t_start 256.67",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H4",
+    "slot": "B7",
+    "lands_as": "label on action rows of the TECHNOLOGY_AI sector only if the item is an OPEN ACTION; as WATCH it gives no label",
+    "consumer": "MachineB",
+    "next_reader": "ipos/portfolio/action_matrix.py:198,256",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": "Whether a crowding remark may be filed as an ACTION; code reaches B7 only through B2."
+  },
+  {
+    "record_id": "R2-H4",
+    "slot": "B2",
+    "lands_as": "0.80 multiplier on the TECHNOLOGY_AI tilt if filed as OPEN ACTION; as WATCH it is ignored",
+    "consumer": "MachineB",
+    "next_reader": "ipos/portfolio/decision.py:269-295,352-356",
+    "numbers_needed": [
+      "FEED MISSING: no semiconductor price or crowding series (no SOX or SMH in configs/registry.yaml); NDX exists as a loose proxy: indicators[id=NDX].value",
+      "modules[module=EquityRisk].score",
+      "overall.stance_vector.equity"
+    ],
+    "status": "EXISTS",
+    "owner_decision": "Whether a sourced crowding warning may cut a sector tilt by 0.80 (open V0 question 2: sign of the effect on a bullish topic)."
+  },
+  {
+    "record_id": "R2-H4",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "'Source says semiconductors most crowded (53 Prozent, was 82). Market shows: NDX. IPOS computes: EquityRisk score'",
+    "consumer": "Report",
+    "next_reader": "owner (block not built)",
+    "numbers_needed": [
+      "indicators[id=NDX].value",
+      "modules[module=EquityRisk].score",
+      "FEED MISSING: semiconductor index"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H5",
+    "slot": "A9",
+    "lands_as": "event row 'Nvidia quarterly results' dated 2026-08-26 in configs/calendar.yaml (user-maintained; category earnings)",
+    "consumer": "MachineA",
+    "next_reader": "ipos/econ_calendar.py:42; ipos/export/snapshot.py:393",
+    "numbers_needed": [
+      "events[].date",
+      "events[].name",
+      "FEED MISSING: earnings-date feed; calendar.yaml holds macro dates only and is maintained by hand"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H5",
+    "slot": "P_EVENTS",
+    "lands_as": "line in Events this / next week once the date falls in the window (as of ingest it is past, so no line appears)",
+    "consumer": "Report",
+    "next_reader": "report.md:226-231 via ipos/export/report.py",
+    "numbers_needed": [
+      "events[].date",
+      "events[].name"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H5",
+    "slot": "B5",
+    "lands_as": "dated external gate on adds for TECHNOLOGY_AI until 2026-08-26",
+    "consumer": "MachineB",
+    "next_reader": "ipos/portfolio/decision.py:177-206 (allow_adds is one global boolean)",
+    "numbers_needed": [
+      "events[].date"
+    ],
+    "status": "BUILD",
+    "owner_decision": "Whether an earnings date may pause adds, and for which sectors or names."
+  },
+  {
+    "record_id": "R2-H5",
+    "slot": "P_HIGHLIGHT",
+    "lands_as": "'Next event' field of the highlight block: Nvidia results 2026-08-26",
+    "consumer": "Report",
+    "next_reader": "owner (block not built)",
+    "numbers_needed": [
+      "events[].date"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H6",
+    "slot": "A3",
+    "lands_as": "claim fields: entity=Nvidia, direction=up, magnitude='Kursstil 350 Dollar bis 420' (ASR for Kursziel), horizon=null, source analyst=Bank of America",
+    "consumer": "MachineA",
+    "next_reader": "ipos/evidence/schemas.py:59-71",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H6",
+    "slot": "P_WATCH",
+    "lands_as": "row in Watch Register, class WATCH, ASR note shown with the quote, segment 149, t_start 1019.74",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:748",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H6",
+    "slot": "A10",
+    "lands_as": "scorecard entry for the price range; resolution needs an Nvidia price",
+    "consumer": "MachineA",
+    "next_reader": "ipos/forecast.py:91-134",
+    "numbers_needed": [
+      "FEED MISSING: single-stock price series (registry holds indices and macro only); no horizon in the source to resolve against"
+    ],
+    "status": "BUILD",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H6",
+    "slot": "B2",
+    "lands_as": "a bullish single-name idea mapped to TECHNOLOGY_AI would multiply that tilt by 0.80 if filed as OPEN ACTION",
+    "consumer": "MachineB",
+    "next_reader": "ipos/portfolio/decision.py:147-161,352-356",
+    "numbers_needed": [
+      "FEED MISSING: no single-name feed; only sector clusters"
+    ],
+    "status": "EXISTS",
+    "owner_decision": "Whether a bullish analyst idea may lower a sector tilt (open V0 question 2); recommended: keep it WATCH."
+  },
+  {
+    "record_id": "R2-H6",
+    "slot": "B8",
+    "lands_as": "research reference on a staged ticket",
+    "consumer": "MachineB",
+    "next_reader": "ipos/portfolio/order_staging.py:44-65 (no research field)",
+    "numbers_needed": [],
+    "status": "BUILD",
+    "owner_decision": "Not recommended: tickets stay information only and carry no research text."
+  },
+  {
+    "record_id": "R2-H7",
+    "slot": "A7",
+    "lands_as": "contradiction rule: 'source says rising yields hit tech' vs computed EquityRisk and duration stance; precedent EQ_vs_RATES",
+    "consumer": "MachineA",
+    "next_reader": "ipos/aggregate/contradictions.py (helper BUILD)",
+    "numbers_needed": [
+      "modules[module=EquityRisk].score",
+      "modules[module=RatesLiquidity].score",
+      "indicators[id=DGS10].value",
+      "indicators[id=NDX].delta_1w"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H7",
+    "slot": "P_CONTRA",
+    "lands_as": "bullet 'tech selling attributed to yields' with recurrence beside EQ_vs_RATES",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:402-404",
+    "numbers_needed": [
+      "modules[module=EquityRisk].score",
+      "overall.stance_vector.duration"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H7",
+    "slot": "P_DECISION",
+    "lands_as": "alert column of Macro-to-Portfolio Decision Flow for the technology sector; the sector formula already contains a duration term, so the source's causal link mirrors a rule IPOS has",
+    "consumer": "Report",
+    "next_reader": "ipos/report/html.py:455; ipos/portfolio/decision.py:314",
+    "numbers_needed": [
+      "overall.stance_vector.duration",
+      "regime.label"
+    ],
+    "status": "EXISTS",
+    "owner_decision": null
+  },
+  {
+    "record_id": "R2-H7",
+    "slot": "A11",
+    "lands_as": "LLM narration of the finished highlight (words only, no numbers)",
+    "consumer": "MachineA",
+    "next_reader": "ipos/ai/bundle.py; run.py:356-362",
+    "numbers_needed": [],
+    "status": "EXISTS",
+    "owner_decision": null
+  }
+]

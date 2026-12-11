@@ -1,0 +1,149 @@
+[
+  {
+    "id": "R2-H1",
+    "highlight_type": "rates_path",
+    "entity": "US",
+    "direction": "up",
+    "magnitude": "4,74 Prozent",
+    "horizon": null,
+    "condition": null,
+    "stated_confidence": null,
+    "quote": "morgen bei 4,74 Prozent. Die kriegen also weiter nach oben.",
+    "locator": {
+      "path": "implementation-runs/fixture-acceptance/20260929-224557/drops/markus-koch-tech-pressure.json",
+      "segment_id": 3,
+      "t_start": 20.42
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Spot level on the show morning; the source gives no horizon. Rule: a spot level is stale after the next trading day, so code sets no date until the owner fixes that rule.",
+    "why_it_matters": "The speaker says the US 10-year yield stands at 4,74 Prozent and keeps rising (seg 2 names the 10-year bonds); this is the number IPOS should compare with its own DGS10 reading."
+  },
+  {
+    "id": "R2-H2",
+    "highlight_type": "rates_path",
+    "entity": "US",
+    "direction": "up",
+    "magnitude": "fast 5,3 Prozent; höchsten Niveau seit 19 Jahren",
+    "horizon": null,
+    "condition": null,
+    "stated_confidence": null,
+    "quote": "bei fast 5,3 Prozent und damit auf dem höchsten Niveau seit 19 Jahren.",
+    "locator": {
+      "path": "implementation-runs/fixture-acceptance/20260929-224557/drops/markus-koch-tech-pressure.json",
+      "segment_id": 4,
+      "t_start": 29.78
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Spot level on the show morning; the source gives no horizon. Rule: a spot level is stale after the next trading day, so code sets no date until the owner fixes that rule.",
+    "why_it_matters": "The 30-year US yield (named in seg 3) is near 5,3 Prozent, a 19-year high; IPOS has no 30-year series in its active registry."
+  },
+  {
+    "id": "R2-H3",
+    "highlight_type": "rates_path",
+    "entity": "FED",
+    "direction": "neutral",
+    "magnitude": "72 Prozent der befragten Teilnehmer",
+    "horizon": "vor den Zwischenwahlen im November",
+    "condition": null,
+    "stated_confidence": null,
+    "quote": "Zwischenwahlen im November keine Zinsanhebungen geben wird",
+    "locator": {
+      "path": "implementation-runs/fixture-acceptance/20260929-224557/drops/markus-koch-tech-pressure.json",
+      "segment_id": 36,
+      "t_start": 249.4
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": "2026-11-30",
+    "expiry_note": "Source names the month (November) before the US midterms, no day and no year. Rule: last day of the named month; year 2026 inferred from the US midterm cycle, not stated in the source.",
+    "why_it_matters": "This is the Bank of America fund-manager survey view (72 Prozent expect no rate hike before the midterms), not the host's own forecast, and it runs against the rising long yields in H1 and H2; the 72 Prozent figure sits in seg 35, the quote in seg 36."
+  },
+  {
+    "id": "R2-H4",
+    "highlight_type": "sector_call",
+    "entity": "TECHNOLOGY_AI",
+    "direction": "neutral",
+    "magnitude": "82 Prozent im Juli, jetzt 53 Prozent",
+    "horizon": null,
+    "condition": "obwohl das immer noch auf Platz 1 ist der most crowded trades",
+    "stated_confidence": null,
+    "quote": "Oh Wunder, es sind natürlich immer noch die globalen Halbleiter-Aktien-Long-Position auf globaler",
+    "locator": {
+      "path": "implementation-runs/fixture-acceptance/20260929-224557/drops/markus-koch-tech-pressure.json",
+      "segment_id": 37,
+      "t_start": 256.67
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Survey reading with no horizon; valid until the next monthly survey, which the source does not date.",
+    "why_it_matters": "The fund-manager survey still ranks long global semiconductors as the most crowded trade (seg 37-38), though the share fell from 82 to 53 Prozent (seg 39-40) and the source calls it still very high."
+  },
+  {
+    "id": "R2-H5",
+    "highlight_type": "dated_risk_event",
+    "entity": "Nvidia",
+    "direction": "neutral",
+    "magnitude": null,
+    "horizon": "26. August",
+    "condition": null,
+    "stated_confidence": null,
+    "quote": "nächste Woche zu den großen Highlights, die Quartalzahlen von Nvidia am 26. August.",
+    "locator": {
+      "path": "implementation-runs/fixture-acceptance/20260929-224557/drops/markus-koch-tech-pressure.json",
+      "segment_id": 147,
+      "t_start": 1002.799
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": "2026-08-26",
+    "expiry_note": "Event date from the source (26. August); year 2026 inferred from the US midterm cycle in seg 36, not stated.",
+    "why_it_matters": "Nvidia reports quarterly results on 26. August, named as a major event of the following week; IPOS's calendar has no earnings entries today."
+  },
+  {
+    "id": "R2-H6",
+    "highlight_type": "single_name_idea",
+    "entity": "Nvidia",
+    "direction": "up",
+    "magnitude": "Kursstil 350 Dollar bis 420",
+    "horizon": "Ziel ohne Datum",
+    "condition": null,
+    "stated_confidence": null,
+    "quote": "Gelegenheit, Kursstil 350 Dollar bis 420.",
+    "locator": {
+      "path": "implementation-runs/fixture-acceptance/20260929-224557/drops/markus-koch-tech-pressure.json",
+      "segment_id": 149,
+      "t_start": 1019.74
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Source gives no horizon for the price range, so no expiry date; the quote continues the Bank of America remark of seg 148.",
+    "why_it_matters": "Bank of America calls Nvidia a good entry (seg 148 'gute Einstiegs') with a price range of 350 to 420 Dollar; ASR error: 'Kursstil' most likely means 'Kursziel' and 'Banker von America' means Bank of America, so the number needs checking against the audio before use; the host adds that the stock still trades lower (seg 155)."
+  },
+  {
+    "id": "R2-H7",
+    "highlight_type": "sector_call",
+    "entity": "TECHNOLOGY_AI",
+    "direction": "down",
+    "magnitude": null,
+    "horizon": "heute (Show-Morgen)",
+    "condition": "Anstieg der Renditen der Staatsanleihen",
+    "stated_confidence": null,
+    "quote": "Renditen der Staatsanleihen, das sorgt vor allen Dingen im Textsektor für Abgabe Druck und wir",
+    "locator": {
+      "path": "implementation-runs/fixture-acceptance/20260929-224557/drops/markus-koch-tech-pressure.json",
+      "segment_id": 5,
+      "t_start": 37.82
+    },
+    "said_on": null,
+    "ingested_on": "2026-12-10",
+    "expires_at": null,
+    "expiry_note": "Intraday cause statement for the show morning; the source gives no horizon.",
+    "why_it_matters": "The host links rising government-bond yields to selling pressure in tech; ASR error: 'Textsektor' means Techsektor, and seg 43 softens it: it cannot only be the yield rise."
+  }
+]

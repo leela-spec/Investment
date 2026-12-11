@@ -40,6 +40,6 @@
 - Raw Sources: `Sources/` is read-only input material; do not mutate directly.
 - Canonical Branch: `main` (commit directly; no feature branches).
 - Governing Axiom: *Code computes everything numeric; the LLM only narrates.*
-- Public Repository (2026-12-10): `leela-spec/Investment` on GitHub is PUBLIC. A push publishes. Never commit account or depot numbers, broker file names, holdings, amounts, e-mail contents or credentials. `data/` stays git-ignored.
+- Public Repository (2026-12-10): `leela-spec/Investment` on GitHub is PUBLIC. A push publishes. Owner ruling 2026-12-11: holdings, instrument names and codes, amounts and trade recommendations may be committed; do not hold files back for them. Never commit credentials (`.env`, API keys, passwords) or account/depot numbers. `data/` stays git-ignored.
 - No Automated Trading (owner rule, 2026-12-09): IPOS never buys, sells or sends an order. Only the owner places trades, by hand at the broker. Alerts, signals and order tickets are information only; never build broker order routing, auto-execution or a trading bot.
 - Infrastructure Sovereignty & Single Edge Security: IPOS code, policies, and investment logic remain 100% sovereign and local. Supporting container services (Karakeep, Activepieces) run in a unified, lean Docker environment sharing a single internal network and single Edge Gateway (Nginx/Caddy) to eliminate memory bloat and port friction. Do not invent artificial subnets or duplicate database containers on the local workstation.
