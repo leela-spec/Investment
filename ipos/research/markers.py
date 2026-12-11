@@ -1,0 +1,390 @@
+"""Research markers for the dashboard (Machine C).
+
+Reads every record folder, resolves each record to dashboard targets (module, series, index, cluster, sector, stock),
+scores it 0-100 with the dashboard's own polarity (100 = favorable), builds a per-target consensus and a simple
+outcome check, and writes `data/private/machine-c/research_markers.json`.
+
+Rules live in `configs/research_targets.yaml` (scale, polarity, keyword rules, lifecycle). Code only: no LLM, no
+network; the warehouse is opened read-only. Information only: a marker never changes a weight or creates an order.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+import yaml
+
+from ipos.research.resolve import Resolver, load_sources, norm_name
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = REPO_ROOT / "configs" / "research_targets.yaml"
+RECORDS_ROOT = REPO_ROOT / "data" / "private" / "machine-c" / "records"
+ROUTE_FOLDERS = [
+    REPO_ROOT / "orchestration" / "machine-c-runs" / "runs-out" / "R1",
+    REPO_ROOT / "orchestration" / "machine-c-runs" / "runs-out" / "R2",
+    REPO_ROOT / "data" / "private" / "machine-c" / "orchestration" / "machine-c-runs" / "runs-out" / "R3",
+]
+OUT_PATH = REPO_ROOT / "data" / "private" / "machine-c" / "research_markers.json"
+WAREHOUSE = REPO_ROOT / "data" / "warehouse.duckdb"
+SCHEMA_VERSION = "1.0"
+SCALE_NOTE = ("0-100, same orientation as fact_score and module_score on the dashboard: 100 = most favorable, "
+              "50 = neutral or unclear, <=40 unfavorable (red), >=60 favorable (green).")
+_SIGN = {"up": 1, "down": -1}
+
+
+def load_config(path: Path = CONFIG_PATH) -> dict[str, Any]:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def discover_folders(records_root: Path = RECORDS_ROOT, routes: Iterable[Path] = tuple(ROUTE_FOLDERS)) -> list[Path]:
+    folders = sorted(p.parent for p in Path(records_root).glob("*/highlights.json")) if Path(records_root).is_dir() else []
+    folders += [r for r in routes if (Path(r) / "highlights.json").is_file()]
+    return folders
+
+
+def _date(v: Any) -> Optional[dt.date]:
+    try:
+        return dt.date.fromisoformat(str(v)[:10]) if v else None
+    except ValueError:
+        return None
+
+
+def _norm_quote(q: str) -> str:
+    return re.sub(r"\W+", "", str(q).lower())[:80]
+
+
+def load_records(folders: Iterable[Path], repo: Path = REPO_ROOT) -> tuple[list[dict[str, Any]], int]:
+    """Records of all folders; a record repeated in a newer folder (same document place and quote start) is dropped
+    from the older one. Returns (records, n_duplicates_dropped)."""
+    seen: dict[tuple, int] = {}
+    out: list[dict[str, Any]] = []
+    dupes = 0
+    for folder in sorted(Path(f) for f in folders):
+        try:
+            rows = json.loads((folder / "highlights.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        try:
+            rel = folder.resolve().relative_to(repo.resolve()).as_posix()
+        except ValueError:
+            rel = folder.as_posix()
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            loc = r.get("locator") or {}
+            key = (loc.get("path"), loc.get("page") or loc.get("line") or loc.get("segment_id"), _norm_quote(r.get("quote", "")))
+            r = {**r, "_folder": rel, "_has_trace": (folder / "trace.html").is_file()}
+            if key in seen:
+                dupes += 1
+                out[seen[key]] = r              # newer folder wins (sorted order: v2 after v1)
+                continue
+            seen[key] = len(out)
+            out.append(r)
+    return out, dupes
+
+
+class Labels:
+    def __init__(self, repo: Path = REPO_ROOT):
+        def y(p: str) -> dict[str, Any]:
+            try:
+                return yaml.safe_load((repo / p).read_text(encoding="utf-8")) or {}
+            except OSError:
+                return {}
+        self.module = {m["module_id"]: m.get("name", m["module_id"]) for m in y("configs/modules.yaml").get("modules", [])}
+        self.series = {i["series_id"]: i.get("name", i["series_id"]) for i in y("configs/registry.yaml").get("indicators", [])}
+        self.cluster = {k: v.get("display_name", k) for k, v in (y("configs/portfolio_mapping.yaml").get("sector_definitions") or {}).items()}
+        self.sector = {u["id"]: u.get("name", u["id"]) for u in y("configs/sectors.yaml").get("universe", [])}
+
+    def get(self, kind: str, tid: str) -> Optional[str]:
+        table = {"module": self.module, "series": self.series, "index": self.series, "cluster": self.cluster,
+                 "sector": self.sector}.get(kind)
+        return None if table is None else table.get(tid)
+
+
+# --- scoring -----------------------------------------------------------------------------------------------------
+def strength_of(rec: dict[str, Any], cfg: dict[str, Any]) -> tuple[str, int]:
+    sc = cfg["scoring"]
+    conf = str(rec.get("stated_confidence") or "").lower()
+    if not rec.get("condition") and any(w in conf for w in sc["strong_words"]):
+        return "strong", int(sc["strong"])
+    return "mild", int(sc["mild"])
+
+
+def score_marker(direction: str, polarity: int, rec: dict[str, Any], cfg: dict[str, Any]) -> tuple[int, str, str]:
+    sign = _SIGN.get(direction, 0)
+    label, amount = strength_of(rec, cfg)
+    if sign == 0:
+        return 50, f"direction '{direction}' is neutral or relative: no favorable/unfavorable reading", "none"
+    score = max(0, min(100, 50 + polarity * sign * amount))
+    why = (f"direction {direction} x polarity {polarity:+d} ({'higher' if polarity > 0 else 'lower'} is favorable for the "
+           f"target) x {label} ({amount}) -> {score}")
+    return int(score), why, label
+
+
+# --- target mapping ----------------------------------------------------------------------------------------------
+def _text(rec: dict[str, Any]) -> str:
+    return " ".join(str(rec.get(k) or "") for k in ("entity", "why_it_matters", "quote")).lower()
+
+
+def _rule_hits(rule: dict[str, Any], rec: dict[str, Any]) -> bool:
+    ent = str(rec.get("entity") or "").lower()
+    if rule.get("types") and rec.get("highlight_type") not in rule["types"]:
+        return False
+    if rule.get("entity_any") and not any(s.lower() in ent for s in rule["entity_any"]):
+        return False
+    if rule.get("entity_none") and any(s.lower() in ent for s in rule["entity_none"]):
+        return False
+    if rule.get("text_any") and not any(s.lower() in _text(rec) for s in rule["text_any"]):
+        return False
+    return True
+
+
+def map_targets(rec: dict[str, Any], res: dict[str, Any], cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Targets of one record plus the reasons nothing (more) could be mapped."""
+    out: list[dict[str, Any]] = []
+    notes: list[str] = []
+    m = res.get("matched") or {}
+    cls = res["class"]
+    for t in cfg["class_targets"].get(cls, []):
+        if t.get("needs_series") and not m.get("series"):
+            notes.append(f"{cls} '{rec.get('entity')}' has no Machine A registry series ({res.get('reason') or 'none'})")
+            continue
+        series = m.get("series")
+        if cls in ("HELD", "CANDIDATE", "UNIVERSE"):
+            ins = rec.get("instrument") or {}
+            tid = m.get("isin") or "name:" + norm_name(m.get("name") or ins.get("name") or rec.get("entity", ""))
+            out.append({"kind": "stock", "id": tid, "polarity": t["polarity"], "group": cls,
+                        "label": m.get("name") or ins.get("name") or rec.get("entity"), "ticker": m.get("universe_symbol"),
+                        "held": cls == "HELD"})
+        elif cls == "SECTOR":
+            out.append({"kind": "cluster", "id": m.get("sector"), "polarity": t["polarity"]})
+        else:
+            tid = t.get("id") or (series if isinstance(series, str) else None)
+            if tid:
+                out.append({"kind": t["kind"], "id": tid, "polarity": t["polarity"]})
+            else:
+                notes.append(f"{cls} with several series ({series}) is not split into targets")
+    for rule in cfg["rules"]:
+        if _rule_hits(rule, rec):
+            for t in rule["targets"]:
+                out.append({"kind": t["kind"], "id": t["id"], "polarity": t["polarity"], "rule": rule["id"]})
+    seen, uniq = set(), []
+    for t in out:
+        k = (t["kind"], t["id"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(t)
+    return uniq, notes
+
+
+# --- outcome -----------------------------------------------------------------------------------------------------
+class Warehouse:
+    """Read-only access to the score tables; every lookup returns (date, value) or None."""
+
+    _SQL = {
+        "series": ("fact_score", "series_id", "as_of_date", "score_0_100"),
+        "index": ("fact_score", "series_id", "as_of_date", "score_0_100"),
+        "module": ("agg_module", "module_id", "as_of_date", "module_score"),
+        "cluster": ("cluster_weekly", "cluster_id", "week_end", "score_mean"),
+        "sector": ("sector_weekly", "sector_id", "week_end", "rs"),
+    }
+
+    def __init__(self, path: Path = WAREHOUSE):
+        self.con = None
+        self.error = ""
+        try:
+            import duckdb
+            self.con = duckdb.connect(str(path), read_only=True)
+        except Exception as exc:  # missing file, locked, no duckdb
+            self.error = f"warehouse unavailable: {type(exc).__name__}"
+
+    def value_at(self, kind: str, tid: str, day: dt.date, max_gap: int) -> Optional[tuple[dt.date, float]]:
+        spec = self._SQL.get(kind)
+        if not self.con or not spec:
+            return None
+        tbl, idc, dc, vc = spec
+        try:
+            row = self.con.execute(f"SELECT {dc}, {vc} FROM {tbl} WHERE {idc} = ? AND {dc} <= ? AND {vc} IS NOT NULL "
+                                   f"ORDER BY {dc} DESC LIMIT 1", [tid, day]).fetchone()
+        except Exception:
+            return None
+        if not row or (day - row[0]).days > max_gap:
+            return None
+        return row[0], float(row[1])
+
+
+def outcome_for(marker: dict[str, Any], rec: dict[str, Any], wh: Warehouse, cfg: dict[str, Any], as_of: dt.date) -> dict[str, Any]:
+    life, oc = cfg["lifecycle"], cfg["outcome"]
+    kind, tid, score = marker["target_kind"], marker["target_id"], marker["score"]
+
+    def res(label: str, reason: str, **kw: Any) -> dict[str, Any]:
+        return {"label": label, "reason": reason, **kw}
+
+    said, exp = _date(rec.get("said_on")), _date(rec.get("expires_at"))
+    if kind == "stock":
+        return res("not_scoreable", "stock prices are not in the warehouse (price feed lives in the alerts database)")
+    if score >= cfg["scoring"]["favorable_min"]:
+        expected = 1
+    elif score <= cfg["scoring"]["unfavorable_max"]:
+        expected = -1
+    else:
+        return res("not_scoreable", "neutral or unclear claim (score 41-59)")
+    if not said:
+        return res("not_scoreable", "no said_on date: no start value")
+    if exp:
+        end, basis = exp, "stated_expiry"
+    else:
+        end, basis = said + dt.timedelta(days=int(life["default_review_days"])), f"default_{life['default_review_days']}d"
+    if end > as_of:
+        return res("pending", f"review date {end.isoformat()} ({basis}) not reached", review_date=end.isoformat(), basis=basis)
+    if wh.error:
+        return res("not_scoreable", wh.error)
+    gap = int(oc["max_gap_days"])
+    a, b = wh.value_at(kind, tid, said, gap), wh.value_at(kind, tid, end, gap)
+    if not a or not b or b[0] <= a[0]:
+        return res("not_scoreable", f"no start/end value for {kind} {tid} around {said} / {end} in the warehouse (history starts later)",
+                   review_date=end.isoformat(), basis=basis)
+    if kind == "sector":
+        delta, unit = (b[1] / a[1] - 1.0) * 100.0, "% relative strength"
+    else:
+        delta, unit = b[1] - a[1], "score points"
+    thr = float(oc["min_move"].get(kind, 5.0))
+    nums = {"start_date": a[0].isoformat(), "start_value": round(a[1], 4), "end_date": b[0].isoformat(),
+            "end_value": round(b[1], 4), "delta": round(delta, 4), "unit": unit, "review_date": end.isoformat(), "basis": basis}
+    if abs(delta) < thr:
+        return res("not_scoreable", f"target moved {delta:+.2f} {unit}, under the {thr} threshold (inconclusive)", **nums)
+    right = (delta > 0) == (expected > 0)
+    return res("right" if right else "wrong", f"claim expected {'favorable' if expected > 0 else 'unfavorable'}, target moved {delta:+.2f} {unit}", **nums)
+
+
+# --- build -------------------------------------------------------------------------------------------------------
+def _source_title(path: str, cfg: dict[str, Any]) -> str:
+    for s in cfg.get("sources", []):
+        if s["match"].lower() in str(path).lower():
+            return s["title"]
+    return Path(str(path)).stem or "unknown source"
+
+
+def _status(rec: dict[str, Any], cfg: dict[str, Any], as_of: dt.date) -> tuple[str, Optional[str], str]:
+    said, exp = _date(rec.get("said_on")), _date(rec.get("expires_at"))
+    if exp:
+        return ("expired" if exp < as_of else "active"), exp.isoformat(), "stated"
+    if said:
+        end = said + dt.timedelta(days=int(cfg["lifecycle"]["default_active_days"]))
+        return ("expired" if end < as_of else "active"), end.isoformat(), f"default_{cfg['lifecycle']['default_active_days']}d"
+    return "no_date", None, "none"
+
+
+def build_markers(records: list[dict[str, Any]], resolver: Resolver, cfg: dict[str, Any], labels: Labels, wh: Warehouse,
+                  as_of: dt.date) -> dict[str, Any]:
+    markers: list[dict[str, Any]] = []
+    unmapped: list[dict[str, Any]] = []
+    for rec in records:
+        res = resolver.resolve_record(rec)
+        targets, notes = map_targets(rec, res, cfg)
+        if not targets:
+            reason = "; ".join(dict.fromkeys(notes)) or (
+                f"no rule for type '{rec.get('highlight_type')}' and entity '{rec.get('entity')}'"
+                + (f" (resolver: {res['reason']})" if res.get("reason") else ""))
+            unmapped.append({"record_id": rec.get("id"), "highlight_type": rec.get("highlight_type"), "entity": rec.get("entity"),
+                             "resolver_class": res["class"], "reason": f"[{res['class']}] {reason}"})
+            continue
+        status, eff_exp, exp_basis = _status(rec, cfg, as_of)
+        loc = rec.get("locator") or {}
+        chart_date = rec.get("said_on") or rec.get("ingested_on")
+        for t in targets:
+            score, why, strength = score_marker(rec.get("direction", ""), t["polarity"], rec, cfg)
+            label = t.get("label") or labels.get(t["kind"], t["id"]) or t["id"]
+            mk = {
+                "marker_id": f"{rec.get('id')}|{t['kind']}:{t['id']}", "record_id": rec.get("id"),
+                "source_path": loc.get("path"), "source_title": _source_title(loc.get("path", ""), cfg),
+                "said_on": rec.get("said_on"), "ingested_on": rec.get("ingested_on"),
+                "chart_date": chart_date, "date_basis": "said_on" if rec.get("said_on") else "ingested_on",
+                "expires_at": rec.get("expires_at"), "effective_expires_at": eff_exp, "expiry_basis": exp_basis, "status": status,
+                "target_kind": t["kind"], "target_id": t["id"], "target_label": label,
+                "highlight_type": rec.get("highlight_type"), "direction": rec.get("direction"), "polarity": t["polarity"],
+                "claim": str(rec.get("why_it_matters") or "")[:240], "score": score, "score_reason": why, "strength": strength,
+                "claim_by": rec.get("claim_by") or "author", "quote": rec.get("quote"),
+                "locator": {k: loc.get(k) for k in ("path", "page", "line", "segment_id", "t_start") if loc.get(k) is not None},
+                "trace_link": f"{rec['_folder']}/trace.html#rec-{rec.get('id')}" if rec.get("_has_trace") else None,
+                "rule": t.get("rule") or f"resolver:{res['class']}",
+            }
+            if t["kind"] == "stock":
+                mk.update({"stock_group": t["group"], "held": t["held"], "ticker": t.get("ticker")})
+            mk["outcome"] = outcome_for(mk, rec, wh, cfg, as_of)
+            markers.append(mk)
+    return {"markers": markers, "unmapped": unmapped}
+
+
+def consensus(markers: list[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Per target over ACTIVE markers. aligned: unfavorable when n_active >= min_active and all scores <= 40,
+    favorable when all >= 60, mixed for other cases with n_active >= min_active, none otherwise."""
+    sc, min_active = cfg["scoring"], int(cfg["consensus"]["min_active"])
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for m in markers:
+        if m["status"] == "active":
+            groups.setdefault((m["target_kind"], m["target_id"]), []).append(m)
+    out = []
+    for (kind, tid), ms in groups.items():
+        scores = [m["score"] for m in ms]
+        if len(ms) >= min_active and all(s <= sc["unfavorable_max"] for s in scores):
+            aligned = "unfavorable"
+        elif len(ms) >= min_active and all(s >= sc["favorable_min"] for s in scores):
+            aligned = "favorable"
+        elif len(ms) >= min_active:
+            aligned = "mixed"
+        else:
+            aligned = "none"
+        out.append({"target_kind": kind, "target_id": tid, "target_label": ms[0]["target_label"], "n_active": len(ms),
+                    "n_sources": len({m["source_path"] for m in ms}), "mean": round(sum(scores) / len(scores), 1),
+                    "min": min(scores), "max": max(scores), "aligned": aligned, "marker_ids": [m["marker_id"] for m in ms]})
+    return sorted(out, key=lambda c: (-c["n_active"], c["target_kind"], c["target_id"]))
+
+
+def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Optional[list[Path]] = None,
+        warehouse: Path = WAREHOUSE, cfg: Optional[dict[str, Any]] = None, resolver: Optional[Resolver] = None,
+        labels: Optional[Labels] = None) -> dict[str, Any]:
+    as_of = as_of or dt.date.today()
+    cfg = cfg or load_config()
+    folders = discover_folders() if folders is None else folders
+    records, dupes = load_records(folders)
+    built = build_markers(records, resolver or Resolver(load_sources()), cfg, labels or Labels(), Warehouse(warehouse), as_of)
+    mk = built["markers"]
+    by_kind: dict[str, int] = {}
+    for m in mk:
+        by_kind[m["target_kind"]] = by_kind.get(m["target_kind"], 0) + 1
+    cons = consensus(mk, cfg)
+    doc = {
+        "schema_version": SCHEMA_VERSION, "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "as_of": as_of.isoformat(), "scale": SCALE_NOTE,
+        "counts": {"records": len(records), "duplicates_dropped": dupes, "markers": len(mk), "by_target_kind": dict(sorted(by_kind.items())),
+                   "by_status": {s: sum(1 for m in mk if m["status"] == s) for s in ("active", "expired", "no_date")},
+                   "by_outcome": {o: sum(1 for m in mk if m["outcome"]["label"] == o) for o in ("right", "wrong", "pending", "not_scoreable")},
+                   "records_unmapped": len(built["unmapped"])},
+        "folders": [Path(f).as_posix() for f in folders],
+        "markers": mk, "consensus": cons, "unmapped": built["unmapped"],
+    }
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(out_path).write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    return doc
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Build dashboard research markers")
+    ap.add_argument("--out", default=str(OUT_PATH))
+    ap.add_argument("--as-of", help="YYYY-MM-DD (default today)")
+    ap.add_argument("--warehouse", default=str(WAREHOUSE))
+    a = ap.parse_args(argv)
+    doc = run(Path(a.out), _date(a.as_of), warehouse=Path(a.warehouse))
+    print(json.dumps(doc["counts"], indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

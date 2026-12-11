@@ -1,0 +1,139 @@
+# research_targets.yaml -- how a research record becomes dashboard markers (ipos/research/markers.py).
+#
+# SCALE AND POLARITY (verified in code): every dashboard score is 0-100 where HIGH = FAVORABLE / supportive
+# ("risk-on / supportive", configs/registry.yaml:3). fact_score = percentile, inverted when higher_is_better is false
+# (ipos/transforms/run.py:122-126); agg_module.module_score is a weighted blend of those series scores
+# (ipos/aggregate/modules.py), tilt = (score-50)/50. A marker uses the same scale: 10 = strongly unfavorable for the
+# target, 50 = neutral or unclear, 90 = strongly favorable.
+#
+# marker score = 50 + polarity x direction_sign x strength        (clamped to 0..100)
+#   direction_sign: up +1, down -1, neutral or relative 0 (score 50)  -- the direction of the variable the claim is about
+#   polarity: +1 when that variable going UP is favorable for the target, -1 when it is unfavorable
+#             (rates up = -1 for RatesLiquidity, Liquidity, DFF, DGS10: registry higher_is_better false / policy tightness)
+#   strength: strong when the source's own words are in strong_words (and the claim has no condition), else mild
+# Never guess: a record with no rule and no resolver class is listed as unmapped with the reason.
+
+scoring:
+  strong: 40            # 50 +/- 40 -> 10 or 90
+  mild: 20              # 50 +/- 20 -> 30 or 70
+  strong_words: ["nahezu sicher", "almost certain", "extrem", "extreme", "sehr", "very", "certain", "sicher", "clearly", "eindeutig"]
+  unfavorable_max: 40   # colour: <= 40 red
+  favorable_min: 60     # colour: >= 60 green
+
+lifecycle:
+  default_active_days: 28    # a dated record without expires_at stays active this many days after said_on
+  default_review_days: 28    # outcome review date when the record states no horizon
+
+consensus:
+  min_active: 2              # aligned needs at least this many active markers (n_sources is reported beside it)
+
+outcome:
+  max_gap_days: 14           # a start or end value must lie at most this many days before the date asked for
+  min_move: {series: 5.0, index: 5.0, module: 5.0, cluster: 0.5, sector: 1.0}   # score points; sector in % relative strength
+
+sources:                      # locator.path substring -> title shown on the dashboard
+  - {match: "Markt-Bericht",        title: "Chartzeit Markt-Bericht 2026-11-29"}
+  - {match: "Elephant",             title: "The Elephant In The Room (Michael Howell)"}
+  - {match: "markus-koch",          title: "Markus Koch show (transcript)"}
+  - {match: "Chartzeit_Eilmeldung", title: "Chartzeit Eilmeldung 2025-12-03"}
+
+# Resolver class (ipos/research/resolve.py) -> targets. {id} comes from the resolver (series or stock id).
+class_targets:
+  HELD:      [{kind: stock, polarity: 1}]
+  CANDIDATE: [{kind: stock, polarity: 1}]
+  UNIVERSE:  [{kind: stock, polarity: 1}]
+  SECTOR:    [{kind: cluster, polarity: 1}]            # id = cluster key of portfolio_mapping.yaml
+  INDEX:     [{kind: index, polarity: 1, needs_series: true},       # all registry indices are higher_is_better
+              {kind: module, id: EquityRisk, polarity: 1, needs_series: true}]
+  COMMODITY: [{kind: series, polarity: 1, needs_series: true},      # GOLD, WTI, COPPER: higher_is_better true
+              {kind: module, id: Commodities, polarity: 1, needs_series: true}]
+  FX:        [{kind: series, polarity: 1, needs_series: true}]
+  CRYPTO:    [{kind: cluster, id: CRYPTO_DIGITAL_ASSETS, polarity: 1}]      # no Bitcoin series; the owner's crypto cluster
+
+# Keyword rules for records the resolver leaves as NOT_INSTRUMENT / UNRESOLVED. All given conditions must hold.
+#   types: highlight_type list (omit = any); entity_any / entity_none: case-insensitive substrings of the entity text;
+#   text_any: substrings of entity + why_it_matters + quote. Every matching rule fires; targets are de-duplicated.
+rules:
+  - id: policy_rate
+    types: [rates_path]
+    entity_any: [FED, ECB, central bank, policy]
+    targets:
+      - {kind: series, id: DFF, polarity: -1}
+      - {kind: module, id: RatesLiquidity, polarity: -1}
+      - {kind: module, id: Liquidity, polarity: -1}
+  - id: long_yield
+    types: [rates_path]
+    entity_none: [FED, ECB, central bank, policy]
+    text_any: [yield, rendite, treasury, 10-year, 30-year, 10y, zehnj, staatsanleihe, bond]
+    targets:
+      - {kind: series, id: DGS10, polarity: -1}
+      - {kind: module, id: RatesLiquidity, polarity: -1}
+  - id: inflation
+    types: [inflation]
+    targets:
+      - {kind: module, id: RatesLiquidity, polarity: -1}
+  - id: equity_sentiment
+    types: [growth_recession]
+    entity_any: [EQUITIES]
+    targets:
+      - {kind: module, id: EquityRisk, polarity: 1}
+  - id: growth
+    types: [growth_recession]
+    entity_none: [EQUITIES]
+    targets:
+      - {kind: module, id: GrowthRisk, polarity: 1}
+      - {kind: module, id: Fundamentals, polarity: 1}
+  - id: equity_market_view
+    types: [sector_call]
+    entity_any: [US EQUITIES, US EQUITY INDICES, equities (risk assets]
+    targets:
+      - {kind: module, id: EquityRisk, polarity: 1}
+  - id: crypto_cluster
+    types: [sector_call, fx_commodity]
+    entity_any: [CRYPTO_DIGITAL_ASSETS]
+    targets:
+      - {kind: cluster, id: CRYPTO_DIGITAL_ASSETS, polarity: 1}
+  - id: commodities_cluster
+    types: [fx_commodity]
+    entity_any: [ENERGY_COMMODITIES, commodit]
+    targets:
+      - {kind: module, id: Commodities, polarity: 1}
+      - {kind: cluster, id: ENERGY_COMMODITIES, polarity: 1}
+  - id: dollar
+    types: [fx_commodity]
+    entity_any: [Dollar]
+    targets:
+      - {kind: module, id: FX, polarity: -1}          # registry: strong USD = risk-off (DTWEXBGS higher_is_better false)
+  - id: euro_dollar
+    entity_any: [EUR/USD]
+    targets:
+      - {kind: series, id: EURUSD, polarity: 1}       # registry: EURUSD higher_is_better true (USD inverse)
+      - {kind: module, id: FX, polarity: 1}
+  - id: semiconductors
+    types: [sector_call]
+    entity_any: [TECHNOLOGY_AI]
+    text_any: [semiconductor, halbleiter, chipwerte, chip stocks]
+    targets:
+      - {kind: sector, id: SMH, polarity: 1}
+  - id: cybersecurity
+    types: [sector_call]
+    entity_any: [TECHNOLOGY_AI]
+    text_any: [cybersecurity, cybersicherheit]
+    targets:
+      - {kind: sector, id: CIBR, polarity: 1}
+  - id: trade_policy_events
+    types: [dated_risk_event]
+    entity_any: [TARIFF, TRADE TRUCE, RUSSIA]
+    targets:
+      - {kind: module, id: EquityRisk, polarity: 1}
+  - id: us_macro_data_events
+    types: [dated_risk_event]
+    entity_any: [ISM, NONFARM]
+    targets:
+      - {kind: module, id: GrowthRisk, polarity: 1}
+      - {kind: module, id: Fundamentals, polarity: 1}
+  - id: opec_event
+    types: [dated_risk_event]
+    entity_any: [OPEC]
+    targets:
+      - {kind: module, id: Commodities, polarity: 1}

@@ -1,0 +1,188 @@
+"""Research markers: scoring, mapping, consensus, outcome. Fixtures only (tiny duckdb in tmp_path)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+
+from ipos.research import markers as mk
+from ipos.research.resolve import Resolver
+from tests.test_research_resolve import make_sources
+
+CFG = mk.load_config()
+D = dt.date
+
+
+def rec(**kw):
+    base = {"id": "T-1", "highlight_type": "rates_path", "entity": "FED", "direction": "up", "stated_confidence": None,
+            "condition": None, "quote": "q", "locator": {"path": "doc/Markt-Bericht.pdf", "page": 4}, "said_on": "2026-11-29",
+            "ingested_on": "2026-12-11", "expires_at": None, "why_it_matters": "Fed hike expected.", "claim_by": "author"}
+    base.update(kw)
+    return base
+
+
+@pytest.fixture()
+def wh(tmp_path: Path) -> mk.Warehouse:
+    import duckdb
+    p = tmp_path / "w.duckdb"
+    c = duckdb.connect(str(p))
+    c.execute("create table fact_score(series_id varchar, as_of_date date, score_0_100 double)")
+    c.execute("create table agg_module(module_id varchar, as_of_date date, module_score double)")
+    c.execute("create table cluster_weekly(cluster_id varchar, week_end date, score_mean double)")
+    c.execute("create table sector_weekly(sector_id varchar, week_end date, rs double)")
+    c.execute("insert into fact_score values ('DFF','2026-10-30',60),('DFF','2026-11-27',60),('DFF','2026-12-11',40),"
+              "('EURUSD','2026-10-30',40),('EURUSD','2026-12-11',52)")
+    c.execute("insert into agg_module values ('RatesLiquidity','2026-11-27',50),('RatesLiquidity','2026-12-11',30)")
+    c.execute("insert into cluster_weekly values ('TECHNOLOGY_AI','2026-11-27',2.0),('TECHNOLOGY_AI','2026-12-11',1.0)")
+    c.execute("insert into sector_weekly values ('SMH','2026-11-27',100),('SMH','2026-12-11',90)")
+    c.close()
+    return mk.Warehouse(p)
+
+
+@pytest.fixture()
+def labels() -> mk.Labels:
+    return mk.Labels()
+
+
+def build(records, wh, as_of=D(2026, 12, 11), labels=None):
+    return mk.build_markers(records, Resolver(make_sources()), CFG, labels or mk.Labels(), wh, as_of)
+
+
+def test_scale_polarity_owner_example_liquidity_is_red_10(wh):
+    out = build([rec(stated_confidence="nahezu sicher")], wh)
+    liq = next(m for m in out["markers"] if m["target_id"] == "Liquidity")
+    assert liq["score"] == 10 and liq["target_kind"] == "module" and "polarity -1" in liq["score_reason"]
+    assert {m["target_id"] for m in out["markers"]} == {"DFF", "RatesLiquidity", "Liquidity"}
+
+
+def test_score_rules(wh):
+    assert mk.score_marker("up", -1, rec(), CFG)[0] == 30
+    assert mk.score_marker("down", -1, rec(), CFG)[0] == 70
+    assert mk.score_marker("up", 1, rec(stated_confidence="extrem"), CFG)[0] == 90
+    assert mk.score_marker("up", 1, rec(stated_confidence="extrem", condition="if x"), CFG)[0] == 70   # condition caps strength
+    assert mk.score_marker("relative", 1, rec(), CFG)[0] == 50
+    assert mk.score_marker("neutral", -1, rec(), CFG)[0] == 50
+
+
+def test_stock_index_cluster_targets(wh):
+    stock = rec(id="S", highlight_type="single_name_idea", entity="Nvidia", direction="up",
+                instrument={"name": "Nvidia", "ids_as_printed": {"basiswert": "918422"}})
+    idx = rec(id="I", highlight_type="sector_call", entity="S&P 500", direction="down")
+    sec = rec(id="C", highlight_type="sector_call", entity="TECHNOLOGY_AI", direction="up", why_it_matters="Semiconductors lead.")
+    out = build([stock, idx, sec], wh)
+    got = {(m["record_id"], m["target_kind"], m["target_id"]): m for m in out["markers"]}
+    s = got[("S", "stock", "US67066G1040")]
+    assert s["stock_group"] == "HELD" and s["held"] and s["ticker"] == "NVDA" and s["score"] == 70
+    assert got[("I", "index", "SPX")]["score"] == 30 and ("I", "module", "EquityRisk") in got
+    assert ("C", "cluster", "TECHNOLOGY_AI") in got and ("C", "sector", "SMH") in got
+
+
+def test_unmapped_with_reason(wh):
+    out = build([rec(id="U1", highlight_type="sector_call", entity="Dow Jones"),
+                 rec(id="U2", highlight_type="dated_risk_event", entity="FED", direction="neutral")], wh)
+    assert out["markers"] == []
+    reasons = {u["record_id"]: u["reason"] for u in out["unmapped"]}
+    assert "no Machine A registry series" in reasons["U1"] and "no rule" in reasons["U2"]
+
+
+def test_status_and_dates(wh):
+    out = build([rec(id="A"), rec(id="B", said_on="2025-12-03"), rec(id="C", said_on=None), rec(id="D", expires_at="2026-12-09")], wh)
+    st = {m["record_id"]: m for m in out["markers"] if m["target_id"] == "DFF"}
+    assert st["A"]["status"] == "active" and st["A"]["expiry_basis"] == "default_28d" and st["A"]["effective_expires_at"] == "2026-12-27"
+    assert st["B"]["status"] == "expired"
+    assert st["C"]["status"] == "no_date" and st["C"]["date_basis"] == "ingested_on" and st["C"]["chart_date"] == "2026-12-11"
+    assert st["D"]["status"] == "expired" and st["D"]["expiry_basis"] == "stated"
+
+
+def test_consensus_rule():
+    def m(i, score, status="active", src="a"):
+        return {"marker_id": f"m{i}", "target_kind": "module", "target_id": "Liquidity", "target_label": "L", "score": score,
+                "status": status, "source_path": src}
+    c = mk.consensus([m(1, 10), m(2, 30, src="b")], CFG)[0]
+    assert (c["aligned"], c["n_active"], c["n_sources"], c["mean"], c["min"], c["max"]) == ("unfavorable", 2, 2, 20.0, 10, 30)
+    assert mk.consensus([m(1, 10)], CFG)[0]["aligned"] == "none"
+    assert mk.consensus([m(1, 10), m(2, 70)], CFG)[0]["aligned"] == "mixed"
+    assert mk.consensus([m(1, 70), m(2, 90)], CFG)[0]["aligned"] == "favorable"
+    assert mk.consensus([m(1, 10), m(2, 20, status="expired")], CFG)[0]["aligned"] == "none"      # expired not counted
+    assert mk.consensus([m(1, 10), m(2, 50)], CFG)[0]["aligned"] == "mixed"                        # neutral breaks agreement
+
+
+def test_outcome_right_wrong_pending_not_scoreable(wh):
+    # Fed hike (up, polarity -1 on DFF, score 30 = unfavorable). DFF score fell 60 -> 40: right.
+    right = build([rec(id="R", expires_at="2026-12-11")], wh)["markers"]
+    assert next(m for m in right if m["target_id"] == "DFF")["outcome"]["label"] == "right"
+    o = next(m for m in right if m["target_id"] == "DFF")["outcome"]
+    assert (o["start_value"], o["end_value"], o["delta"]) == (60.0, 40.0, -20.0)
+    # Fed cut (down -> favorable 70) but DFF score fell: wrong.
+    wrong = build([rec(id="W", direction="down", expires_at="2026-12-11")], wh)["markers"]
+    assert next(m for m in wrong if m["target_id"] == "DFF")["outcome"]["label"] == "wrong"
+    # Horizon not reached: pending.
+    pend = build([rec(id="P", expires_at="2027-03-01")], wh)["markers"]
+    assert pend[0]["outcome"]["label"] == "pending"
+    # Neutral claim, no said_on, stock, no history: not scoreable with a reason.
+    ns = build([rec(id="N1", direction="neutral", expires_at="2026-12-11"), rec(id="N2", said_on=None, expires_at="2026-12-11"),
+                rec(id="N3", expires_at="2026-12-11", entity="Rheinmetall", highlight_type="single_name_idea",
+                    instrument={"name": "Rheinmetall", "ids_as_printed": {"basiswert": "703000"}})], wh)["markers"]
+    assert all(m["outcome"]["label"] == "not_scoreable" and m["outcome"]["reason"] for m in ns)
+
+
+def test_outcome_module_cluster_sector_and_threshold(wh):
+    r = rec(id="M", expires_at="2026-12-11")
+    mod = next(m for m in build([r], wh)["markers"] if m["target_id"] == "RatesLiquidity")
+    assert mod["outcome"]["label"] == "right" and mod["outcome"]["delta"] == -20.0
+    cl = build([rec(id="C", highlight_type="sector_call", entity="TECHNOLOGY_AI", direction="down", expires_at="2026-12-11",
+                    why_it_matters="Semiconductors weak.")], wh)["markers"]
+    by = {m["target_kind"]: m for m in cl}
+    assert by["cluster"]["outcome"]["label"] == "right"          # unfavorable claim, cluster score 2.0 -> 1.0
+    assert by["sector"]["outcome"]["label"] == "right" and by["sector"]["outcome"]["unit"].startswith("%")
+    small = build([rec(id="E", expires_at="2026-12-11", entity="EUR/USD", highlight_type="fx_commodity", direction="up")], wh)["markers"]
+    e = next(m for m in small if m["target_id"] == "EURUSD")      # 40 -> 52 only on other dates; 2026-11-27 has no EURUSD value
+    assert e["outcome"]["label"] == "not_scoreable"
+
+
+def test_missing_warehouse_is_reported(tmp_path):
+    w = mk.Warehouse(tmp_path / "nope.duckdb")
+    out = mk.build_markers([rec(expires_at="2026-12-11")], Resolver(make_sources()), CFG, mk.Labels(), w, D(2026, 12, 11))
+    assert out["markers"][0]["outcome"]["label"] == "not_scoreable" and "warehouse unavailable" in out["markers"][0]["outcome"]["reason"]
+
+
+def test_load_records_dedupes_newer_folder_wins(tmp_path: Path):
+    for name, rid in (("a-old", "OLD-1"), ("b-new", "NEW-1")):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "highlights.json").write_text(json.dumps([rec(id=rid)]), encoding="utf-8")
+    (tmp_path / "b-new" / "trace.html").write_text("x", encoding="utf-8")
+    recs, dupes = mk.load_records([tmp_path / "a-old", tmp_path / "b-new"], repo=tmp_path)
+    assert dupes == 1 and [r["id"] for r in recs] == ["NEW-1"] and recs[0]["_has_trace"]
+
+
+def test_run_writes_file_with_schema(tmp_path: Path, wh):
+    d = tmp_path / "rec"
+    d.mkdir()
+    (d / "highlights.json").write_text(json.dumps([rec(id="X1", stated_confidence="nahezu sicher"), rec(id="X2", said_on="2026-12-01", quote="other words")]), encoding="utf-8")
+    (d / "trace.html").write_text("x", encoding="utf-8")
+    out = tmp_path / "m.json"
+    doc = mk.run(out, D(2026, 12, 11), [d], resolver=Resolver(make_sources()), warehouse=tmp_path / "w.duckdb")
+    on_disk = json.loads(out.read_text(encoding="utf-8"))
+    assert on_disk["schema_version"] == "1.0" and on_disk["counts"]["markers"] == len(doc["markers"]) == 6
+    m0 = on_disk["markers"][0]
+    for key in ("marker_id", "record_id", "source_title", "said_on", "ingested_on", "expires_at", "status", "target_kind", "target_id",
+                "target_label", "claim", "score", "score_reason", "claim_by", "quote", "locator", "trace_link", "outcome", "chart_date"):
+        assert key in m0
+    assert m0["source_title"] == "Chartzeit Markt-Bericht 2026-11-29" and m0["trace_link"].endswith("trace.html#rec-X1")
+    cons = {(c["target_kind"], c["target_id"]): c for c in on_disk["consensus"]}
+    assert cons[("module", "Liquidity")]["n_active"] == 2 and cons[("module", "Liquidity")]["aligned"] == "unfavorable"
+    assert Path(out).parent.exists() and on_disk["scale"].startswith("0-100")
+
+
+def test_repo_config_targets_exist_in_repo_configs(labels):
+    for rule in CFG["rules"]:
+        for t in rule["targets"]:
+            assert labels.get(t["kind"], t["id"]), f"{rule['id']}: {t['kind']} {t['id']} not found in configs"
+    for cls, ts in CFG["class_targets"].items():
+        for t in ts:
+            if t.get("id"):
+                assert labels.get(t["kind"], t["id"]), f"{cls}: {t['kind']} {t['id']} not found"
