@@ -1,0 +1,41 @@
+# instrument_aliases.yaml -- curated, minimal. Read by ipos/research/resolve.py.
+# Rule: an id appears here only if it appears in the repo, in the broker exports under data/inbox/, or in a
+# research document already ingested. No guessed tickers, no guessed ISINs. Missing from here = not resolved.
+
+# Stocks whose printed id is not in any broker export, or whose research name differs from the holding name.
+instruments:
+  - name: Nebius Group                 # holding: configs/portfolio_mapping.yaml (instrument_names)
+    isin: NL0009805522                 # configs/portfolio_mapping.yaml mappings
+    wkn: A1JGSL                        # printed as "WKN-Aktie" in the Markt-Bericht 2026-11-29 p21; no broker export carries it
+    yahoo: NBIS                        # configs/alert_universe.yaml
+    names: ["Nebius"]
+  - name: NVIDIA Corp
+    isin: US67066G1040                 # configs/portfolio_mapping.yaml mappings
+    wkn: "918422"                      # Smartbroker export data/inbox/archive/portfolio_smartbroker.csv; Markt-Bericht p22 "Basiswert"
+    yahoo: NVDA                        # configs/alert_universe.yaml
+    names: ["Nvidia"]
+
+# Research entity text -> Machine A registry series (configs/registry.yaml series_id). `series: null` = the kind is
+# known but the registry holds no such series; the resolver reports that instead of guessing a neighbour.
+series:
+  "S&P 500":         {cls: INDEX,     series: SPX}
+  "Nasdaq 100":      {cls: INDEX,     series: NDX}
+  "Russell 2000":    {cls: INDEX,     series: RUT}
+  "DAX":             {cls: INDEX,     series: DAX}
+  "Dow Jones":       {cls: INDEX,     series: null, note: "no Dow series in registry.yaml"}
+  "Nasdaq Composite": {cls: INDEX,    series: null, note: "registry holds Nasdaq 100 (NDX), not the Composite"}
+  "GOLD":            {cls: COMMODITY, series: GOLD}
+  "BRENT":           {cls: COMMODITY, series: null, note: "registry holds WTI, not Brent"}
+  "Dollar-Index":    {cls: FX,        series: null, note: "registry DTWEXBGS is the broad trade-weighted index, not the DXY"}
+  "BITCOIN":         {cls: CRYPTO,    series: null, note: "no Bitcoin series in registry.yaml"}
+
+# Entity texts that name more than one reading; the resolver reports them instead of picking one.
+ambiguous:
+  "Nasdaq": ["Nasdaq 100 (registry NDX)", "Nasdaq Composite (no registry series)"]
+
+# Entities that are not instruments. Reason category only; the resolver never maps them to a destination.
+non_instruments:
+  macro:     ["FED", "US", "EUROZONE", "US CONSUMER", "US ISM MANUFACTURING", "US NONFARM PAYROLLS", "US TARIFFS",
+              "OPEC+", "RUSSIA-ESTONIA", "US-CHINA TRADE TRUCE"]
+  aggregate: ["US EQUITIES", "US EQUITY INDICES"]
+  event:     ["AWS RE:INVENT", "UBS GLOBAL TECHNOLOGY AND AI CONFERENCE"]
