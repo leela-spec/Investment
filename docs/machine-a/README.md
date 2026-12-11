@@ -16,6 +16,7 @@ Resume point: [HANDOVER_MACHINE_A_CONTINUATION_2026-12-11.md](../../HANDOVER_MAC
 | Which series feed which playbook rule and module? | [series-trace.csv](series-trace.csv) |
 | How were the numbers computed? | [analysis/README.md](analysis/README.md) |
 | Picture of Machine A in one page | [overview.html](overview.html) |
+| What really works today, checked against code and data (2026-12-11 reality audit)? | [reality-audit-2026-12-11.md](reality-audit-2026-12-11.md) |
 | What is wrong with some stored weekly values (seed data stored as real data), and which owner actions HVF, ARF and ARQ follow? | [data-integrity-2026-12-11.md](data-integrity-2026-12-11.md) |
 | Which 16 owner decisions are open, with one reply template? | [operator/04-owner-decisions.md](operator/04-owner-decisions.md), [operator/owner-decisions.html](operator/owner-decisions.html) |
 | How is research and everything else tracked over time (inventory, stories, research tracking spec)? | [operator/index.md](operator/index.md) |
