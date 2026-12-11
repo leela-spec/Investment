@@ -272,6 +272,11 @@ def cmd_ingest_evidence(argv: list[str] | None = None) -> int:
         f"watches={res.watches_registered}, actions={res.actions_registered}, "
         f"quarantined={res.quarantined_count}"
     )
+    if not args.inbox:
+        # PDFs / markdown / text in the inbox become stored text documents (no register rows)
+        from ipos.evidence.document_store import format_report, ingest_inbox_documents
+
+        print(format_report(ingest_inbox_documents()))
     if res.errors:
         for err in res.errors:
             print(f"  [ERROR] {err}", file=sys.stderr)
