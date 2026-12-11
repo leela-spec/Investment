@@ -19,7 +19,7 @@ Start prompt for a new chat: **Open `HANDOVER_MACHINE_A_CONTINUATION_2026-12-11.
 
 - **Built, standalone, uncommitted.** A history layer (240 weeks), research and rules history, a relations layer, a 12-panel offline dashboard, an operator bundle, a rule map, an input-availability study and two draft patches. No weekly-run code calls any of it and no stored number changed (`git status --short` lists `ipos/history/` and all new files as untracked or modified; `ipos/run.py` is not in the list).
 - **Most important finding: seed data is stored as real data.** 22 seed files in `data/archive/` are replayed as real vintages whenever live sources fail. Eight historical weeks hold impossible values and the same can recur on any normal Friday. Source: [data-integrity-2026-12-11.md](docs/machine-a/data-integrity-2026-12-11.md).
-- **Two draft patches are not applied** (HVF, ARF); the file move ARQ is not done. **16 owner decisions are open, none answered** ([04-owner-decisions.md](docs/machine-a/operator/04-owner-decisions.md)).
+- **ARF applied 2026-12-11 (owner: "run the arf patch"); HVF is not applied;** the file move ARQ is not done. **16 owner decisions are open, none answered** ([04-owner-decisions.md](docs/machine-a/operator/04-owner-decisions.md)).
 - **The 2026-12-11 weekly run has not happened** as of 2026-12-11 12:11 local: `data/warehouse.duckdb` mtime is 2026-12-05 09:54, the newest file in `logs/scheduled/` is `run_2026-12-05.log` (`ls -la --time-style=full-iso`). The task is registered by default for Saturday 06:00 (`scripts/register_scheduler.ps1:4-5,90`; the registered task itself was not read), so the run for as-of date 2026-12-11 is due 2026-12-12 06:00.
 
 ## 0. Binding constraints (restated; a delegated chat may not see AGENTS.md)

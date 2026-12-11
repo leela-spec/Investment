@@ -2,13 +2,13 @@
 okf_version: "0.2"
 type: Runbook
 id: MA-ARCHIVE-REPLAY-FIX
-title: Archive replay serves seed data as real - draft fix (not applied)
-status: draft
+title: Archive replay serves seed data as real - fix (applied 2026-12-11)
+status: applied
 as_of: 2026-12-11
 owner: machine-a
 ---
 
-# Archive replay serves seed data as real - draft fix (not applied)
+# Archive replay serves seed data as real - fix (applied 2026-12-11)
 
 Patch file: `docs/machine-a/archive-replay-fix.patch` (6 files: 5 in `ipos/`, 1 new test file). Nothing in `ipos/`, `scripts/`, `configs/`, `tests/` was changed in the working tree. The patch was built and tested on a temp copy.
 
@@ -21,7 +21,7 @@ Patch file: `docs/machine-a/archive-replay-fix.patch` (6 files: 5 in `ipos/`, 1 
   - **C. Status line.** The run now names replayed series outside the known nine (`replayed archive: [...]`) and lists every seed replay (`seed replay: [...]`) in the pull row of `run_log` and in the CLI output. Status values and exit codes are unchanged.
 - **What it does to the 9 FRED-only series.** After the patch, a missing FRED key no longer produces "real" values for them. But the nine keep being served until their *old* real-labelled seed vintages are relabelled; the patch alone does not touch stored history. Once relabelled (done only on a copy), the nine disappear from the weekly table and the run keeps working with 13 series and 5 modules. The risk budget moves by -0.65 in the latest week (26.92 to 26.27), and the confidence figure jumps from 69 to 87 because the stale series drop out. See "Consequence for the 9 series".
 - **Tests.** 12 new tests, all pass after; before the patch the test file cannot import, and with the missing names stubbed 9 of the 12 fail on behaviour (the other 3 guard unchanged behaviour: tie order, single-source replay, no archive). 56 existing tests in the touched areas: identical result before and after. Full suite on the temp copy (`tests/alerts` excluded: `exchange_calendars` not installed): 402 passed / 13 failed before, 413 passed / 13 failed after, the same 13 failures (pre-existing, environment-dependent; not diagnosed here).
-- **Not done.** The patch is a draft. Nothing was applied. The warehouse and the archive were not written (sha256 and mtime of `data/warehouse.duckdb` identical at start and end).
+- **Applied 2026-12-11.** Code commit 085976a; 21 tests pass (12 new + etl, failsafe, canonical); MA-27 detection query returns 14. Original draft note: the warehouse and archive were not written (sha256 and mtime of `data/warehouse.duckdb` identical at start and end of the draft work).
 
 ## What each change does
 

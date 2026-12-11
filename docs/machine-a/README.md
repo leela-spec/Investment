@@ -24,7 +24,7 @@ Resume point: [HANDOVER_MACHINE_A_CONTINUATION_2026-12-11.md](../../HANDOVER_MAC
 | Which rules map to which series (126 rules, 22 series)? | [rule-map.md](rule-map.md), [rule-map.csv](rule-map.csv), [rule-map-series.csv](rule-map-series.csv) |
 | Do the 9 placeholder series exist at their public source? | [input-availability.md](input-availability.md) |
 | What did the dashboard research memo recommend? | [dashboard-research-memo-2026-12-10.md](dashboard-research-memo-2026-12-10.md) |
-| Draft patches, NOT applied: holiday vintage (HVF), archive replay (ARF), weekly history step, fail-loud | [holiday-vintage-fix.md](holiday-vintage-fix.md), [archive-replay-fix.md](archive-replay-fix.md), [weekly-history-step.md](weekly-history-step.md), [qa-a3-draft.patch](qa-a3-draft.patch) (each `.patch` sits beside its `.md`) |
+| Draft patches, NOT applied: holiday vintage (HVF); ARF (archive replay) applied 2026-12-11; not applied: weekly history step, fail-loud | [holiday-vintage-fix.md](holiday-vintage-fix.md), [archive-replay-fix.md](archive-replay-fix.md), [weekly-history-step.md](weekly-history-step.md), [qa-a3-draft.patch](qa-a3-draft.patch) (each `.patch` sits beside its `.md`) |
 | Who ran what, at what cost, under which rulings? | [../../orchestration/machine-a-runs/QUEUE.md](../../orchestration/machine-a-runs/QUEUE.md), [RULINGS.md](../../orchestration/machine-a-runs/RULINGS.md), [RUNLOG.md](../../orchestration/machine-a-runs/RUNLOG.md) |
 | Saved orchestrator chat of the 2026-12-10/11 sprint | [chat_record.md](../../05_blueprint/research/2026-12-10-machine-a-goose-sprint/chat_record.md) |
 
