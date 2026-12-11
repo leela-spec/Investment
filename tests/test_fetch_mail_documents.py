@@ -42,6 +42,7 @@ class FakeIMAP:
 
     mails: list[bytes] = []
     last_search: tuple = ()
+    full_fetches: int = 0
 
     def __init__(self, *a, **k):
         pass
@@ -63,6 +64,7 @@ class FakeIMAP:
             m = email.message_from_bytes(raw)
             hdr = "".join(f"{k}: {m[k]}\r\n" for k in ("Subject", "From", "Date", "Message-ID")).encode()
             return "OK", [(b"1 (BODY[HEADER])", hdr)]
+        FakeIMAP.full_fetches += 1
         return "OK", [(b"1 (BODY[])", raw)]
 
     def logout(self):
@@ -222,3 +224,34 @@ def test_main_no_mail_runs_inbox_and_writes_status(env):
     status = json.loads((env / "exports" / "email_fetch_status.json").read_text(encoding="utf-8"))
     assert status["documents_stored"] == 1 and status["inbox_documents"]["new"] == 1
     assert status["mail"] is None
+
+
+def test_mail_outside_search_scope_is_never_downloaded_or_saved(env):
+    """Server returned a private invoice mail (not Chartzeit, not approved): no download, no file."""
+    data = pdf(env, "rg.pdf", ["Rechnung " * 60])
+    FakeIMAP.mails = [build_mail("Ihre Rechnung", "billing@example.invalid", "<r@x>", pdf_bytes=data)]
+    FakeIMAP.full_fetches = 0
+    report, files = run()
+    assert (report.matched, report.new, files) == (1, 0, [])
+    assert report.skipped == {"not a Chartzeit subject and not an approved sender (server returned it)": 1}
+    assert FakeIMAP.full_fetches == 0
+    att_dir = env / "inbox" / "attachments"
+    assert not att_dir.exists() or not any(att_dir.iterdir())
+    assert not (env / "store").exists() or not any((env / "store").glob("*.txt"))
+
+
+def test_skipped_approved_sender_mail_leaves_no_attachment(env):
+    FakeIMAP.mails = [build_mail("Werbung", APPROVED, "<w2@x>")]
+    # add a non-PDF attachment to an approved-sender promo mail
+    msg = email.message_from_bytes(FakeIMAP.mails[0])
+    from email.message import EmailMessage as EM
+    em = EM()
+    for k in ("Subject", "From", "Message-ID", "Date"):
+        em[k] = msg[k]
+    em.set_content("Promo")
+    em.add_attachment(b"\xff\xd8jpegbytes", maintype="image", subtype="jpeg", filename="bild.jpg")
+    FakeIMAP.mails = [em.as_bytes()]
+    report, _ = run()
+    assert report.new == 0 and report.skipped_total == 1
+    att_dir = env / "inbox" / "attachments"
+    assert not att_dir.exists() or not any(att_dir.iterdir())

@@ -552,6 +552,11 @@ class WebDeEmailFetcher:
                 # Admission: Chartzeit subject, or approved sender (checked again below for PDF/topic)
                 subject_is_chartzeit = SEARCH_SUBJECT.lower() in subject_header.lower()
                 approved_sender = sender_is_approved(from_header, approved)
+                if not subject_is_chartzeit and not approved_sender:
+                    # The server search can return more than asked (found 2026-12-11: private
+                    # invoice PDFs). Never download or save such mail.
+                    report.skip("not a Chartzeit subject and not an approved sender (server returned it)")
+                    continue
 
                 # 2. Fetch full message
                 fetch_cmd = "(RFC822)" if mark_seen else "(BODY.PEEK[])"
@@ -568,6 +573,7 @@ class WebDeEmailFetcher:
                 html_text = ""
                 attachment_refs: List[str] = []
                 attachment_paths: List[Path] = []
+                pending_attachments: List[Tuple[str, bytes]] = []  # written only after admission
 
                 if msg.is_multipart():
                     for part in msg.walk():
@@ -585,11 +591,7 @@ class WebDeEmailFetcher:
                                 decoded_filename += ".pdf"
                             payload = part.get_payload(decode=True)
                             if payload:
-                                att_path = write_attachment(
-                                    ATTACHMENTS_DIR, dt_obj.strftime("%Y%m%d"), decoded_filename, payload
-                                )
-                                attachment_refs.append(repo_rel(att_path))
-                                attachment_paths.append(att_path)
+                                pending_attachments.append((decoded_filename, payload))
                         elif content_type == "text/plain" and not plain_text:
                             payload = part.get_payload(decode=True)
                             if payload:
@@ -619,12 +621,20 @@ class WebDeEmailFetcher:
                     extracted_urls = []
 
                 # Admission: Chartzeit subject, or approved sender with a PDF or an approved topic
-                has_pdf = any(a.suffix.lower() == ".pdf" for a in attachment_paths)
+                has_pdf = any(Path(n).suffix.lower() == ".pdf" for n, _ in pending_attachments)
                 if not subject_is_chartzeit and not (
                     approved_sender and (has_pdf or subject_matches_topic(subject_header))
                 ):
                     report.skip("approved sender, not research (no Chartzeit subject, no PDF)")
                     continue
+
+                # Admitted: now (and only now) save attachments to disk
+                for att_name, att_payload in pending_attachments:
+                    att_path = write_attachment(
+                        ATTACHMENTS_DIR, dt_obj.strftime("%Y%m%d"), att_name, att_payload
+                    )
+                    attachment_refs.append(repo_rel(att_path))
+                    attachment_paths.append(att_path)
 
                 # Every PDF attachment becomes a stored text document (not only weekly issues)
                 document_refs: List[str] = []
