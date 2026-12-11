@@ -1,0 +1,102 @@
+# Sector / industry trend universe (IPOS "sectors" layer). Read by ipos/sectors/.
+# Separate from configs/registry.yaml on purpose: these series never feed the
+# Machine A module scores or the risk budget. Information only, no trading.
+#
+# Each entry: id, name, group, region, ticker (Yahoo symbol), benchmark (id in
+# `benchmarks`), clusters (keys of sector_definitions in configs/portfolio_mapping.yaml;
+# [] = no owner holding in that cluster today), note.
+# Source chain is `source_chain` (tried in order by ipos.etl.base.run_fallback,
+# then archive replay marked stale). Prices are Yahoo adjusted close (total return).
+
+source_chain: [yahoo]
+
+# Live source test 2026-12-11 (one call per ticker)
+source_tests:
+  yahoo: "ok - all 53 tickers of this file returned daily bars from 2014 or their listing date (WGMI from 2022-02, DFNS.L from 2023-03)"
+  stooq: "FAILED - /q/d/l/ returns an HTML JavaScript challenge page, not CSV, for xlk.us, spy.us, ^spx, exv1.de; dropped from the chain, not faked"
+  yahoo_not_found: "DFND.DE and SXLK.DE (404) were tried and are not used"
+
+# Thresholds of the classification rule. Documented in docs/sectors/README.md.
+rule:
+  history_start: "2014-01-01"   # pull start; ~12 years so 5+ years carry full metrics
+  ma_weeks: 40                  # trend: price vs 40-week average
+  slope_weeks: 10               # trend: 40w average now vs 10 weeks ago
+  mom_short_weeks: 13
+  mom_long_weeks: 26
+  te_weeks: 52                  # window for the noise unit (std of weekly excess return)
+  pctl_weeks: 156               # percentile window (3 years)
+  min_weeks: 52                 # fewer weeks of history -> no classification
+  z_long: 0.5                   # |26w excess return| in noise units
+  z_short: 0.5                  # |13w excess return| in noise units
+  pctl_hi: 70
+  pctl_lo: 30
+  state_score_min: 2            # enter favorable at score >= +2, unfavorable at <= -2
+  state_exit_score: 1           # a favorable (unfavorable) label ends only when the score is below +1 (above -1)
+  direction_weeks: 8
+  z_direction: 0.5              # enter improving/worsening at |8w change of relative strength| >= 0.5 noise units
+  z_direction_exit: 0.25        # the label ends only when |z| falls below 0.25
+  cluster_state_min: 1.0        # cluster mean score >= +1.0 favorable, <= -1.0 unfavorable
+
+benchmarks:
+  SPY:  {name: "S&P 500 (SPY)", region: US, ticker: SPY}
+  EXSA: {name: "STOXX Europe 600 (EXSA.DE)", region: EU, ticker: EXSA.DE}
+
+universe:
+  # --- US sectors (SPDR Select Sector), benchmark SPY -----------------------
+  - {id: XLK,  name: "US Technology",             group: us_sector, region: US, ticker: XLK,  benchmark: SPY, clusters: [TECHNOLOGY_AI]}
+  - {id: XLF,  name: "US Financials",             group: us_sector, region: US, ticker: XLF,  benchmark: SPY, clusters: [FINANCIALS_VALUE]}
+  - {id: XLE,  name: "US Energy",                 group: us_sector, region: US, ticker: XLE,  benchmark: SPY, clusters: [ENERGY_COMMODITIES]}
+  - {id: XLV,  name: "US Health Care",            group: us_sector, region: US, ticker: XLV,  benchmark: SPY, clusters: [HEALTHCARE_BIOTECH]}
+  - {id: XLI,  name: "US Industrials",            group: us_sector, region: US, ticker: XLI,  benchmark: SPY, clusters: [DEFENSE_INDUSTRIALS]}
+  - {id: XLY,  name: "US Consumer Discretionary", group: us_sector, region: US, ticker: XLY,  benchmark: SPY, clusters: [], note: "research names Amazon, Tesla; no holding"}
+  - {id: XLP,  name: "US Consumer Staples",       group: us_sector, region: US, ticker: XLP,  benchmark: SPY, clusters: []}
+  - {id: XLU,  name: "US Utilities",              group: us_sector, region: US, ticker: XLU,  benchmark: SPY, clusters: []}
+  - {id: XLB,  name: "US Materials",              group: us_sector, region: US, ticker: XLB,  benchmark: SPY, clusters: [ENERGY_COMMODITIES]}
+  - {id: XLRE, name: "US Real Estate",            group: us_sector, region: US, ticker: XLRE, benchmark: SPY, clusters: []}
+  - {id: XLC,  name: "US Communication Services", group: us_sector, region: US, ticker: XLC,  benchmark: SPY, clusters: [], note: "no holding"}
+
+  # --- US industries, benchmark SPY ----------------------------------------
+  - {id: SMH,  name: "Semiconductors (VanEck SMH)",   group: us_industry, region: US, ticker: SMH,  benchmark: SPY, clusters: [TECHNOLOGY_AI], note: "NVIDIA, AMD, Micron, Broadcom, Seagate, Lumentum"}
+  - {id: IGV,  name: "Software (iShares IGV)",        group: us_industry, region: US, ticker: IGV,  benchmark: SPY, clusters: [TECHNOLOGY_AI], note: "research names Microsoft, AppLovin"}
+  - {id: CIBR, name: "Cybersecurity (First Trust CIBR)", group: us_industry, region: US, ticker: CIBR, benchmark: SPY, clusters: [TECHNOLOGY_AI], note: "Palo Alto; research name CrowdStrike"}
+  - {id: AIQ,  name: "AI and big data (Global X AIQ)", group: us_industry, region: US, ticker: AIQ, benchmark: SPY, clusters: [TECHNOLOGY_AI], note: "Nebius, IREN type AI infrastructure"}
+  - {id: FINX, name: "Fintech (Global X FINX)",       group: us_industry, region: US, ticker: FINX, benchmark: SPY, clusters: [TECHNOLOGY_AI], note: "SoFi sits in TECHNOLOGY_AI"}
+  - {id: KWEB, name: "China internet (KraneShares KWEB)", group: us_industry, region: US, ticker: KWEB, benchmark: SPY, clusters: [TECHNOLOGY_AI], note: "Tencent, Alibaba, Pinduoduo, Kingsoft Cloud"}
+  - {id: ITA,  name: "Aerospace and defense (iShares ITA)", group: us_industry, region: US, ticker: ITA, benchmark: SPY, clusters: [DEFENSE_INDUSTRIALS], note: "VanEck Defense ETF; research name Rheinmetall"}
+  - {id: DFNS, name: "Global defense (VanEck DFNS, USD)", group: us_industry, region: GLOBAL, ticker: DFNS.L, benchmark: SPY, clusters: [DEFENSE_INDUSTRIALS], note: "Rheinmetall type European defense; LSE USD line, history from 2023-03"}
+  - {id: ICLN, name: "Clean energy (iShares ICLN)",   group: us_industry, region: US, ticker: ICLN, benchmark: SPY, clusters: [ENERGY_COMMODITIES, DEFENSE_INDUSTRIALS], note: "Plug Power (ENERGY_COMMODITIES), Bloom Energy (DEFENSE_INDUSTRIALS in the mapping)"}
+  - {id: KBE,  name: "Banks (SPDR KBE)",              group: us_industry, region: US, ticker: KBE,  benchmark: SPY, clusters: [FINANCIALS_VALUE]}
+  - {id: KIE,  name: "Insurance (SPDR KIE)",          group: us_industry, region: US, ticker: KIE,  benchmark: SPY, clusters: [FINANCIALS_VALUE], note: "Allianz, Munich Re (see EU insurance)"}
+  - {id: XBI,  name: "Biotech (SPDR XBI)",            group: us_industry, region: US, ticker: XBI,  benchmark: SPY, clusters: [HEALTHCARE_BIOTECH]}
+  - {id: XOP,  name: "Oil and gas producers (SPDR XOP)", group: us_industry, region: US, ticker: XOP, benchmark: SPY, clusters: [ENERGY_COMMODITIES], note: "Petrobras, Kinetik, Deutsche Rohstoff, Brent derivative"}
+  - {id: OIH,  name: "Oil services (VanEck OIH)",     group: us_industry, region: US, ticker: OIH,  benchmark: SPY, clusters: [ENERGY_COMMODITIES]}
+  - {id: GDX,  name: "Gold miners (VanEck GDX)",      group: us_industry, region: US, ticker: GDX,  benchmark: SPY, clusters: [ENERGY_COMMODITIES], note: "gold holdings (Xetra-Gold, BNP Mini Long Gold)"}
+  - {id: COPX, name: "Copper miners (Global X COPX)", group: us_industry, region: US, ticker: COPX, benchmark: SPY, clusters: [ENERGY_COMMODITIES], note: "MS Turbo Long Copper"}
+  - {id: BLOK, name: "Blockchain companies (Amplify BLOK)", group: us_industry, region: US, ticker: BLOK, benchmark: SPY, clusters: [CRYPTO_DIGITAL_ASSETS], note: "IREN, Bitmine, Neptune Digital"}
+  - {id: WGMI, name: "Bitcoin miners (CoinShares WGMI)", group: us_industry, region: US, ticker: WGMI, benchmark: SPY, clusters: [CRYPTO_DIGITAL_ASSETS], note: "history from 2022-02 only"}
+  - {id: XRT,  name: "Retail (SPDR XRT)",             group: us_industry, region: US, ticker: XRT,  benchmark: SPY, clusters: [], note: "research names Macy's, TJX, Costco; no holding"}
+
+  # --- Crypto assets (the cluster holds 8 positions), benchmark SPY ---------
+  - {id: BTC,  name: "Bitcoin (BTC-USD)",  group: crypto_asset, region: GLOBAL, ticker: BTC-USD, benchmark: SPY, clusters: [CRYPTO_DIGITAL_ASSETS], note: "Coinshares XBT tracker"}
+  - {id: ETH,  name: "Ether (ETH-USD)",    group: crypto_asset, region: GLOBAL, ticker: ETH-USD, benchmark: SPY, clusters: [CRYPTO_DIGITAL_ASSETS], note: "21Shares Ethereum"}
+
+  # --- Europe: STOXX Europe 600 sectors (iShares UCITS, Xetra, EUR), benchmark EXSA
+  - {id: EU_BANKS,     name: "EU Banks",               group: eu_sector, region: EU, ticker: EXV1.DE, benchmark: EXSA, clusters: [FINANCIALS_VALUE]}
+  - {id: EU_INSUR,     name: "EU Insurance",           group: eu_sector, region: EU, ticker: EXH5.DE, benchmark: EXSA, clusters: [FINANCIALS_VALUE], note: "Allianz, Munich Re"}
+  - {id: EU_FINSVC,    name: "EU Financial Services",  group: eu_sector, region: EU, ticker: EXH2.DE, benchmark: EXSA, clusters: [FINANCIALS_VALUE]}
+  - {id: EU_OILGAS,    name: "EU Oil and Gas",         group: eu_sector, region: EU, ticker: EXH1.DE, benchmark: EXSA, clusters: [ENERGY_COMMODITIES], note: "Deutsche Rohstoff"}
+  - {id: EU_RESOURCES, name: "EU Basic Resources",     group: eu_sector, region: EU, ticker: EXV6.DE, benchmark: EXSA, clusters: [ENERGY_COMMODITIES]}
+  - {id: EU_TECH,      name: "EU Technology",          group: eu_sector, region: EU, ticker: EXV3.DE, benchmark: EXSA, clusters: [TECHNOLOGY_AI], note: "research name adesso"}
+  - {id: EU_HEALTH,    name: "EU Health Care",         group: eu_sector, region: EU, ticker: EXV4.DE, benchmark: EXSA, clusters: [HEALTHCARE_BIOTECH], note: "Novo Nordisk"}
+  - {id: EU_INDUSTR,   name: "EU Industrial Goods and Services", group: eu_sector, region: EU, ticker: EXH4.DE, benchmark: EXSA, clusters: [DEFENSE_INDUSTRIALS], note: "Mutares; research names Siemens Energy, Rheinmetall"}
+  - {id: EU_AUTOS,     name: "EU Automobiles and Parts", group: eu_sector, region: EU, ticker: EXV5.DE, benchmark: EXSA, clusters: [DEFENSE_INDUSTRIALS], note: "Knaus Tabbert (caravans), nearest fit"}
+  - {id: EU_UTIL,      name: "EU Utilities",           group: eu_sector, region: EU, ticker: EXH9.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_CHEM,      name: "EU Chemicals",           group: eu_sector, region: EU, ticker: EXV7.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_CONSTR,    name: "EU Construction and Materials", group: eu_sector, region: EU, ticker: EXV8.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_RETAIL,    name: "EU Retail",              group: eu_sector, region: EU, ticker: EXH8.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_PERSHH,    name: "EU Personal and Household Goods", group: eu_sector, region: EU, ticker: EXH7.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_FOOD,      name: "EU Food and Beverage",   group: eu_sector, region: EU, ticker: EXH3.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_TELECOM,   name: "EU Telecommunications",  group: eu_sector, region: EU, ticker: EXV2.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_MEDIA,     name: "EU Media",               group: eu_sector, region: EU, ticker: EXH6.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_TRAVEL,    name: "EU Travel and Leisure",  group: eu_sector, region: EU, ticker: EXV9.DE, benchmark: EXSA, clusters: []}
+  - {id: EU_REALEST,   name: "EU Real Estate",         group: eu_sector, region: EU, ticker: EXI5.DE, benchmark: EXSA, clusters: []}

@@ -36,6 +36,7 @@ ipos-doctor = "ipos.cli:cmd_doctor"
 ipos-backfill = "ipos.cli:cmd_backfill"
 ipos-replay = "ipos.cli:cmd_replay"
 ipos-fixture-acceptance = "ipos.cli:cmd_fixture_acceptance"
+ipos-sectors = "ipos.sectors.cli:main"
 
 [build-system]
 requires = ["hatchling"]
