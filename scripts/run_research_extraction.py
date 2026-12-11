@@ -25,6 +25,7 @@ def main(argv=None) -> int:
     ap.add_argument("--document", action="append", default=[], help="stored document id, sha256 prefix or file name (repeatable)")
     ap.add_argument("--pending", action="store_true", help="every stored document without a finished records folder")
     ap.add_argument("--list", action="store_true", help="list stored documents and their state, then exit")
+    ap.add_argument("--dry-run", action="store_true", help="with --pending / --document: list what would be processed and why, change nothing")
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--no-loader", action="store_true")
     ap.add_argument("--records-name", help="records folder name (single document only; default <date>-<slug>)")
@@ -49,6 +50,12 @@ def main(argv=None) -> int:
         return 0
     if a.records_name and len(ids) != 1:
         ap.error("--records-name needs exactly one document")
+    if a.dry_run:
+        for ref in ids:
+            d = D.load_document(ref, a.store)
+            print(f"would process {d.doc_id} -> {d.records_name} (state: {D.extraction_state(d, a.records_root)})")
+        print(f"dry run: {len(ids)} document(s) would be processed")
+        return 0
     runner = None if a.no_llm else ClaudeCliRunner(model=a.model)
     today = a.ingested_on or dt.date.today().isoformat()
     pending, errors, last = 0, 0, None

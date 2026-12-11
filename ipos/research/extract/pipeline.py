@@ -110,7 +110,8 @@ def run_document(ref: str, *, store: Path = D.STORE, records_root: Path = D.RECO
     records, metas, rejected = gate(dedupe(cands), layout, doc, snap_events, snap_ids, ingested_on)
     rejected = llm_rejected + rejected
     landings = make_landings(records, metas)
-    status.update({"ingested_on": ingested_on, "seconds": round(time.time() - t0, 1), "regex_candidates": n_regex,
+    status.update({"source_doc": {"doc_id": doc.doc_id, "sha256": doc.sha256, "path": doc.source_path},
+                   "ingested_on": ingested_on, "seconds": round(time.time() - t0, 1), "regex_candidates": n_regex,
                    "llm_calls": llm_calls, "llm_cost_usd": round(sum(c["cost_usd"] for c in llm_calls), 4),
                    "llm_seconds": round(sum(c["seconds"] for c in llm_calls), 1),
                    "llm_chunks": [c.id for c in llm_chunks], "doc_id": doc.doc_id, "sha256": doc.sha256})

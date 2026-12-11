@@ -161,6 +161,7 @@ def gate(cands: list[dict], layout: Layout, doc: StoredDoc, snapshot_events: dic
             if not vt or nospace(vt) not in nospace(src.text):
                 lvl_bad = f"level text not in chunk {src.id}: {vt!r}"
                 break
+            printed = vt
             vt = re.sub(r"(?<=\d)\s+(?=[.,]\d)|(?<=\d[.,])\s+(?=\d)", "", vt)   # PDF spacing inside a number: '2. 900' -> '2.900'
             val = parse_de_number(vt)
             if val is None:
@@ -168,6 +169,8 @@ def gate(cands: list[dict], layout: Layout, doc: StoredDoc, snapshot_events: dic
                 break
             levels.append({"kind": lv["kind"], "value": val, "value_text": vt, "unit": lv["unit"], "basis": lv.get("basis", "underlying"),
                            "in_quote": nospace(vt) in nospace(exact), "source_chunk": src.id})
+            if printed != vt:
+                levels[-1]["printed"] = printed                      # the PDF spacing as printed; value_text is whitespace-normalised
         if lvl_bad:
             reject(c, lvl_bad)
             continue

@@ -424,3 +424,43 @@ def test_pipeline_writes_resolved_json(store, tmp_path):
     resolved = json.loads((res["folder"] / "resolved.json").read_text(encoding="utf-8"))
     assert set(resolved) >= {"counts", "instruments", "records"} and len(resolved["records"]) == len(res["records"])
     assert res["status"]["resolved_counts"] == resolved["counts"] and "resolved_error" not in res["status"]
+
+
+def test_pending_skips_documents_that_other_folders_already_cite(store, tmp_path):
+    """R1/R2/R3 and the hand-built Markt-Bericht folders have other names; their locators (path or sha256) mark the document processed."""
+    rr = tmp_path / "records"
+    doc = D.load_document("abababababab", store)
+    assert D.pending_documents(store, rr) == [doc.doc_id]
+    route = tmp_path / "R9"
+    route.mkdir()
+    (route / "highlights.json").write_text(json.dumps([{"locator": {"path": doc.source_path, "page": 1}}]), encoding="utf-8")
+    assert D.extraction_state(doc, rr, D.processed_sources(rr, [route])) == "done"
+    other = rr / "hand-built-v2"
+    other.mkdir(parents=True)
+    (other / "highlights.json").write_text(json.dumps([{"locator": {"path": "x.pdf", "sha256": doc.sha256}}]), encoding="utf-8")
+    monkey = D.ROUTE_FOLDERS
+    try:
+        D.ROUTE_FOLDERS = []
+        assert D.pending_documents(store, rr) == []                       # cited by sha256 under another folder name
+        (other / "extraction.json").write_text(json.dumps({"status": "pending", "source_doc": {"sha256": doc.sha256}}), encoding="utf-8")
+        assert D.pending_documents(store, rr) == [doc.doc_id]      # an unfinished extraction is not 'processed' by its marker
+    finally:
+        D.ROUTE_FOLDERS = monkey
+
+
+def test_pipeline_stores_source_doc_and_it_counts_as_processed(store, tmp_path):
+    rr = tmp_path / "records"
+    res = run_document("abababababab", store=store, records_root=rr, runner=FakeRunner(), ingested_on="2026-12-11", log=lambda m: None)
+    ex = json.loads((res["folder"] / "extraction.json").read_text(encoding="utf-8"))
+    assert ex["source_doc"]["sha256"] == res["doc"].sha256 and ex["source_doc"]["path"] == res["doc"].source_path
+    assert D.pending_documents(store, rr) == []
+
+
+def test_pdf_spaced_level_keeps_printed_form_and_parses(store):
+    doc = D.load_document("abababababab", store)
+    layout = build_layout(doc)
+    lv = [{"kind": "target", "value_text": "26 .400", "unit": "points", "basis": "underlying", "source_chunk": None}]
+    q = "Gelingt der Ausbruch über die grüne Zone, wäre der Weg in Richtung 26.400 Punkte frei."
+    recs = gate([_cand(layout, q=q, levels=lv)], layout, doc, {}, {"DAX"}, "2026-12-11")[0]
+    lvl = recs[0]["levels"][0]
+    assert lvl["value"] == 26400.0 and lvl["value_text"] == "26.400" and lvl["printed"] == "26 .400"

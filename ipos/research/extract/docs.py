@@ -92,8 +92,47 @@ def records_dir_for(doc: StoredDoc, records_root: Path = RECORDS_ROOT) -> Path:
     return records_root / doc.records_name
 
 
-def extraction_state(doc: StoredDoc, records_root: Path = RECORDS_ROOT) -> str:
-    """'done' (records folder with highlights.json, no pending marker), 'pending' (marker says so) or 'none'."""
+ROUTE_FOLDERS = [REPO_ROOT / "orchestration" / "machine-c-runs" / "runs-out" / "R1",
+                 REPO_ROOT / "orchestration" / "machine-c-runs" / "runs-out" / "R2",
+                 REPO_ROOT / "data" / "private" / "machine-c" / "orchestration" / "machine-c-runs" / "runs-out" / "R3"]
+
+
+def processed_sources(records_root: Path = RECORDS_ROOT, route_folders: list[Path] | None = None) -> dict[str, str]:
+    """Documents that already have records, whatever folder name they live under.
+    key = source path or sha256 -> folder name. Read from each folder's highlights.json locators (path, sha256) and from
+    extraction.json `source_doc`. Covers the hand-built route folders (R1, R2, R3) and the first-pass and v2 Markt-Bericht folders."""
+    folders = list(ROUTE_FOLDERS if route_folders is None else route_folders)
+    folders += sorted(p for p in records_root.glob("*") if p.is_dir())
+    out: dict[str, str] = {}
+    for f in folders:
+        hf, ef = f / "highlights.json", f / "extraction.json"
+        if ef.exists():
+            try:
+                st = json.loads(ef.read_text(encoding="utf-8"))
+            except ValueError:
+                st = {}
+            if st.get("status") in ("pending", "failed"):
+                continue                                  # an unfinished extraction does not count as processed
+            src = st.get("source_doc") or {}
+            for k in (src.get("sha256"), src.get("path")):
+                if k:
+                    out.setdefault(k, f.name)
+        if hf.exists():
+            try:
+                recs = json.loads(hf.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            for r in recs:
+                loc = r.get("locator") or {}
+                for k in (loc.get("path"), loc.get("sha256")):
+                    if k:
+                        out.setdefault(k, f.name)
+    return out
+
+
+def extraction_state(doc: StoredDoc, records_root: Path = RECORDS_ROOT, processed: dict[str, str] | None = None) -> str:
+    """'done' (records exist: own folder with highlights.json and no pending marker, or any folder whose records cite this document),
+    'pending' (the marker says so) or 'none'."""
     folder = records_dir_for(doc, records_root)
     marker = folder / "extraction.json"
     if marker.exists():
@@ -105,13 +144,17 @@ def extraction_state(doc: StoredDoc, records_root: Path = RECORDS_ROOT) -> str:
             return "pending"
     if (folder / "highlights.json").exists():
         return "done"
+    done = processed_sources(records_root) if processed is None else processed
+    if doc.sha256 in done or doc.source_path in done:
+        return "done"
     return "none"
 
 
 def pending_documents(store: Path = STORE, records_root: Path = RECORDS_ROOT) -> list[str]:
     out = []
+    done = processed_sources(records_root)
     for doc_id in list_doc_ids(store):
         doc = load_document(doc_id, store)
-        if extraction_state(doc, records_root) != "done":
+        if extraction_state(doc, records_root, done) != "done":
             out.append(doc_id)
     return out
