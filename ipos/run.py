@@ -58,7 +58,38 @@ class RunResult:
     critical_missing: list[str] = field(default_factory=list)
     stale: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    replayed: list[str] = field(default_factory=list)      # archive replay, outside the FRED-only nine
+    seed_replay: list[str] = field(default_factory=list)   # replay equal to the synthetic seed
     paths: dict = field(default_factory=dict)
+
+
+# The nine series with no live source without a FRED key. Their only archive is
+# the seed, so they replay it every week (owner accepted 2026-12-08, QA-A1
+# option c). Same list as ipos.history.build.DOCUMENTED_PLACEHOLDERS.
+FRED_ONLY_NINE = frozenset(
+    {"DFF", "DTWEXBGS", "HY_OAS", "ICSA", "IG_OAS", "NFCI", "UMCSENT", "WALCL", "WRESBAL"}
+)
+
+
+def replay_summary(reports) -> tuple[list[str], list[str]]:
+    """(replayed archive outside the known FRED-only nine, every seed replay).
+
+    The nine replay every week and are expected; a replay of any other series
+    means its live legs failed this run and must be named (MA-27/MA-29)."""
+    replayed = sorted(r.series_id for r in reports
+                      if r.from_archive and r.series_id not in FRED_ONLY_NINE)
+    seed = sorted(r.series_id for r in reports if getattr(r, "seed_replay", False))
+    return replayed, seed
+
+
+def pull_status_detail(missing, stale, replayed, seed_replay) -> str:
+    """Detail text of the pull stage row in run_log."""
+    detail = f"missing={missing} stale={stale}"
+    if replayed:
+        detail += f" replayed archive: {replayed}"
+    if seed_replay:
+        detail += f" seed replay: {seed_replay}"
+    return detail
 
 
 def _log_stage(con, run_id, as_of, stage, status, started, rows_in=None, rows_out=None, detail=None):
@@ -100,13 +131,15 @@ def run_weekly(
         result.stale = sorted(r.series_id for r in reports if r.stale and not r.missing)
         result.missing = sorted(r.series_id for r in reports if r.missing)
         result.critical_missing = sorted(r.series_id for r in reports if r.missing and r.critical)
+        result.replayed, result.seed_replay = replay_summary(reports)
         result.stages["pull"] = {
             "series": len(reports), "missing": len(result.missing),
             "critical_missing": len(result.critical_missing), "stale": len(result.stale),
         }
         _log_stage(con, run_id, aod, "pull", "OK", t0,
                    rows_out=sum(r.rows for r in reports),
-                   detail=f"missing={result.missing} stale={result.stale}")
+                   detail=pull_status_detail(result.missing, result.stale,
+                                             result.replayed, result.seed_replay))
 
         # --- FAIL-SAFE: a critical series is missing -> preserve last good ---
         if result.critical_missing:

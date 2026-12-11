@@ -41,6 +41,7 @@ class SeriesPullReport:
     error: str | None
     warnings: list[str]
     synthetic: bool = False
+    seed_replay: bool = False   # archive replay equal to the synthetic seed (MA-29)
 
     @property
     def missing(self) -> bool:
@@ -163,7 +164,7 @@ def pull_all(
     generated locally and tagged with a ``synthetic@`` vintage; nothing is
     written to or read from the real archive, so synthetic values can never be
     served as real (WS-A trust fix)."""
-    from ipos.etl.fixtures import synthetic_connector  # local import avoids cycle
+    from ipos.etl.fixtures import frame_equals_seed, synthetic_connector  # local import avoids cycle
 
     conns = connectors if connectors is not None else CONNECTORS
     pd_date = pull_date or as_of
@@ -194,7 +195,15 @@ def pull_all(
         # must produce identical observation rows. Synthetic data carries a
         # 'synthetic@' vintage so it is self-identifying downstream and can
         # never be mistaken for real data.
-        prefix = "synthetic@" if synthetic else ""
+        #
+        # Seed guard (MA-29): an archive replay that equals the synthetic seed
+        # is seed data, not a market value. It is stored under 'synthetic@' so
+        # the canonical SQL excludes it on real runs, and flagged on the report.
+        seed_replay = bool(
+            not synthetic and result.from_archive and result.ok
+            and frame_equals_seed(entry, result.df)
+        )
+        prefix = "synthetic@" if (synthetic or seed_replay) else ""
         vintage_id = f"{prefix}{entry.series_id}@{as_of.isoformat()}"
         n = upsert_observations(con, entry, result, ingested_at, vintage_id)
 
@@ -209,6 +218,7 @@ def pull_all(
                 error=result.error,
                 warnings=warnings,
                 synthetic=synthetic,
+                seed_replay=seed_replay,
             )
         )
     return reports

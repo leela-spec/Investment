@@ -141,6 +141,10 @@ def cmd_weekly(argv: list[str] | None = None) -> int:
         print(f"  missing (degraded): {res.missing}")
     if res.stale:
         print(f"  stale (degraded): {res.stale}")
+    if res.replayed:
+        print(f"  replayed archive: {res.replayed}")
+    if res.seed_replay:
+        print(f"  seed replay (stored as synthetic, not real): {res.seed_replay}")
     print(f"  snapshot: {res.paths.get('snapshot')}")
     print(f"  report:   {res.paths.get('report')}")
     return 0

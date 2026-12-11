@@ -85,3 +85,24 @@ def synthetic_connector(entry: RegistryEntry, source=None, start=None, end=None)
     ``synthetic@`` vintage so they can never masquerade as real data or be
     replayed from the archive (nothing synthetic is written to data/archive)."""
     return generate_series(entry)
+
+
+def frame_equals_seed(entry: RegistryEntry, df: pd.DataFrame, tol: float = 1e-9) -> bool:
+    """True when ``df`` holds exactly the synthetic seed of ``entry``: the same
+    (obs_date, value) pairs as ``generate_series(entry)`` (values within
+    ``tol``). Used to stop an archived seed file from being served as real
+    data (MA-29). Needs ``obs_date``/``value`` columns; an empty frame is not
+    a seed."""
+    if df is None or df.empty:
+        return False
+    seed = generate_series(entry)
+    if len(df) != len(seed):
+        return False
+    got = df[["obs_date", "value"]].copy()
+    got["obs_date"] = pd.to_datetime(got["obs_date"]).dt.date
+    got = got.sort_values("obs_date").reset_index(drop=True)
+    seed = seed.sort_values("obs_date").reset_index(drop=True)
+    if list(got["obs_date"]) != list(seed["obs_date"]):
+        return False
+    diff = (got["value"].astype(float) - seed["value"].astype(float)).abs()
+    return bool((diff <= tol).all())

@@ -70,6 +70,18 @@ def archive_write(source_type: str, series_id: str, df: pd.DataFrame, pull_date:
     return path
 
 
+def _read_archive_file(path: Path) -> pd.DataFrame:
+    con = duckdb.connect(":memory:")
+    try:
+        df = con.execute(
+            f"SELECT obs_date, value FROM read_parquet('{path.as_posix()}') ORDER BY obs_date"
+        ).df()
+    finally:
+        con.close()
+    df["obs_date"] = pd.to_datetime(df["obs_date"]).dt.date
+    return df
+
+
 def archive_latest(source_type: str, series_id: str) -> pd.DataFrame | None:
     """Return the most-recent archived pull for this series/source, or None."""
     d = _archive_dir(source_type, series_id)
@@ -78,16 +90,28 @@ def archive_latest(source_type: str, series_id: str) -> pd.DataFrame | None:
     files = sorted(d.glob("*.parquet"))
     if not files:
         return None
-    latest = files[-1]
-    con = duckdb.connect(":memory:")
-    try:
-        df = con.execute(
-            f"SELECT obs_date, value FROM read_parquet('{latest.as_posix()}') ORDER BY obs_date"
-        ).df()
-    finally:
-        con.close()
-    df["obs_date"] = pd.to_datetime(df["obs_date"]).dt.date
-    return df
+    return _read_archive_file(files[-1])
+
+
+def archive_latest_across(entry: RegistryEntry) -> tuple[Source, pd.DataFrame] | None:
+    """Most recent archived pull across ALL sources of the entry's chain.
+
+    "Most recent" is the pull date in the file name (``<pull_date>.parquet``);
+    ties go to the source that comes first in the registry chain. Chain order
+    alone must not decide: an old seed file under the first source would
+    otherwise shadow a newer real archive under a later source (MA-27)."""
+    # newest pull date first; on equal dates the earlier chain position wins.
+    # An empty file is skipped in favour of the next-best candidate.
+    cands = []
+    for idx, source in enumerate(entry.sources):
+        d = _archive_dir(source.type, entry.series_id)
+        if d.exists():
+            cands.extend((f.stem, -idx, source, f) for f in d.glob("*.parquet"))
+    for _stem, _negidx, source, f in sorted(cands, key=lambda c: (c[0], c[1]), reverse=True):
+        df = _read_archive_file(f)
+        if not df.empty:
+            return source, df
+    return None
 
 
 # --- fallback executor ------------------------------------------------------
@@ -127,16 +151,18 @@ def run_fallback(
             attempts.append(f"{source.type}:{source.locator}:err")
             errors.append(f"{source.type}: {type(exc).__name__}: {exc}")
 
-    # every live source failed -> replay archive (any source type in the chain)
-    for source in entry.sources:
-        cached = archive_latest(source.type, entry.series_id)
-        if cached is not None and not cached.empty:
-            attempts.append(f"{source.type}:archive-replay")
-            return PullResult(
-                series_id=entry.series_id, df=_normalize(cached),
-                source_type=source.type, from_archive=True, stale=True,
-                error="; ".join(errors) or None, attempts=attempts,
-            )
+    # every live source failed -> replay the most recent archive across the
+    # whole chain (by pull date, ties by chain order), not the first source
+    # that happens to hold any file (MA-27)
+    found = archive_latest_across(entry)
+    if found is not None:
+        source, cached = found
+        attempts.append(f"{source.type}:archive-replay")
+        return PullResult(
+            series_id=entry.series_id, df=_normalize(cached),
+            source_type=source.type, from_archive=True, stale=True,
+            error="; ".join(errors) or None, attempts=attempts,
+        )
 
     return PullResult(
         series_id=entry.series_id, df=_empty(), source_type=None,
