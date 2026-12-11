@@ -76,3 +76,46 @@ def test_today_changes_expiry(tmp_path):
         assert p.returncode == 0, p.stderr
         return sum(r.get("expiry_status") == "ACTIVE" for r in json.loads(out.read_text(encoding="utf-8"))["records"])
     assert active("2000-01-01", "early") > active("2026-12-10", "late") == 0
+
+
+def _tiny_pdf(path, text):
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+            None, b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    stream = f"BT /F1 12 Tf 10 50 Td ({text}) Tj ET".encode()
+    objs[3] = b"<</Length %d>>\nstream\n" % len(stream) + stream + b"\nendstream"
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offs)
+    out += b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    path.write_bytes(out)
+
+
+@needs_data
+def test_pdf_locator_verified(tmp_path):
+    pytest.importorskip("pypdf")
+    import hashlib
+    quote = "Rates stay high until March"
+    pdf = tmp_path / "src.pdf"
+    _tiny_pdf(pdf, quote)
+    sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    folder = tmp_path / "R1pdf"
+    shutil.copytree(R1, folder)
+    hp = folder / "highlights.json"
+    recs = json.loads(hp.read_text(encoding="utf-8"))
+    recs[0]["quote"] = quote
+    recs[0]["locator"] = {"path": str(pdf), "page": 1, "sha256": sha}
+    hp.write_text(json.dumps(recs), encoding="utf-8")
+    p, out = agg(tmp_path, [folder])
+    assert p.returncode == 0, p.stderr
+    v = json.loads(out.read_text(encoding="utf-8"))["records"][0]["verification"]
+    assert v["locator_kind"] == "pdf page" and v["verified"] and v["page"] == 1
+    recs[0]["locator"]["page"] = 2
+    hp.write_text(json.dumps(recs), encoding="utf-8")
+    p, out = agg(tmp_path, [folder], name="bad")
+    v = json.loads(out.read_text(encoding="utf-8"))["records"][0]["verification"]
+    assert not v["verified"]

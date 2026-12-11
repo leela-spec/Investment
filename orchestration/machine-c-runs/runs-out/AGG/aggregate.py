@@ -291,6 +291,17 @@ def line_at(starts, off):
 
 
 _json_cache = {}
+_pdf_cache = {}
+
+
+def pdf_doc(path):
+    """Extract a PDF once per path (ipos/evidence/document_adapter.py)."""
+    if path not in _pdf_cache:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from ipos.evidence.document_adapter import extract_pdf
+        _pdf_cache[path] = extract_pdf(ROOT / path)
+    return _pdf_cache[path]
 
 
 def verify(rec):
@@ -322,6 +333,19 @@ def verify(rec):
                 res["detail"] += "; quote not in segment text"
             elif not t_ok:
                 res["detail"] += f"; t_start mismatch (record {loc.get('t_start')})"
+    elif path.lower().endswith(".pdf"):
+        res["locator_kind"] = "pdf page"
+        from ipos.evidence.document_adapter import verify_pdf_quote
+        doc = pdf_doc(path)
+        try:
+            res["page"] = verify_pdf_quote(doc, rec["quote"]).page_number
+            res["found"] = True
+        except ValueError:
+            res["found"] = False
+        sha_ok = loc.get("sha256") == doc.sha256
+        res["sha256_ok"] = sha_ok
+        res["location_ok"] = res["found"] and loc.get("page") == res.get("page") and sha_ok
+        res["detail"] = f"quote on page {res.get('page')}; record says page {loc.get('page')}; sha256 {'match' if sha_ok else 'MISMATCH'}"
     else:
         res["locator_kind"] = "markdown line"
         full, starts, lines = md_index(path)
@@ -494,7 +518,7 @@ counts = {
 # ---------------------------------------------------------------- verification block
 vfail = [v for v in ver.values() if not v["verified"]]
 verification = {
-    "method": "whitespace-normalised exact substring; markdown: quote must start on the locator line; transcript: quote inside the named segment and t_start equal; max 30 words",
+    "method": "whitespace-normalised exact substring; markdown: quote must start on the locator line; transcript: quote inside the named segment and t_start equal; pdf: quote on the locator page and file sha256 equal; max 30 words",
     "verified": len(ver) - len(vfail), "total": len(ver),
     "failures": vfail, "records": ver,
 }

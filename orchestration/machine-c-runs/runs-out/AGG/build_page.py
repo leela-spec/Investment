@@ -380,7 +380,7 @@ def records():
     for r in A["records"]:
         rid = r["id"]
         loc = r["locator"]
-        where = (f'segment {loc["segment_id"]}, t_start {loc["t_start"]} s' if "segment_id" in loc else f'line {loc["line"]}')
+        where = (f'segment {loc["segment_id"]}, t_start {loc["t_start"]} s' if "segment_id" in loc else f'p. {loc["page"]}' if "page" in loc else f'line {loc["line"]}')
         o.append(
             f'<div class="card"><div class="row"><span class="tag">{rid} · {escape(r["highlight_type"])}</span><span>{badge(r["route"], "info")} {ver_badge(rid)}</span></div>'
             f'<p class="sm">{escape(r["source"]["title"])} ({escape(r["source"]["kind"])}) · about {escape(r["entity"])} · direction <b>{escape(r["direction"])}</b>{key(rp(rid,"direction"))}'
@@ -475,7 +475,7 @@ def agg_md():
     L.append(f"| Distinct owner decisions | {C['owner_decisions_distinct']} on {C['landings_with_owner_decision']} landings |")
     L.append("\nSource of every count: `aggregate.json` key `counts`.\n")
     L.append("## Verification and contract check\n")
-    L.append(f"- Quotes verified: {V['verified']}/{V['total']} (whitespace-normalised exact match; markdown: quote starts on the locator line; transcript: quote inside the named segment and t_start equal; max 30 words).")
+    L.append(f"- Quotes verified: {V['verified']}/{V['total']} (whitespace-normalised exact match; markdown: quote starts on the locator line; transcript: quote inside the named segment and t_start equal; pdf: quote on the locator page and file sha256 equal; max 30 words).")
     if V["failures"]:
         for f in V["failures"]:
             L.append(f"- FAILED {f['id']}: {f['detail']}")

@@ -33,7 +33,7 @@ A JSON list. One object per highlight. Fields (all required; use `null` where th
 | `condition` | string or null | the "if/unless" clause, verbatim |
 | `stated_confidence` | string or null | the source's own words ("likely", "extrem ausgeprägt") |
 | `quote` | string | verbatim from the source, max 30 words, original language |
-| `locator` | object | `{"path": "<repo-relative>", "line": n}` for .md files; `{"path": "...", "segment_id": n, "t_start": s}` for transcript JSON |
+| `locator` | object | `{"path": "<repo-relative>", "line": n}` for .md files; `{"path": "...", "segment_id": n, "t_start": s}` for transcript JSON; `{"path": "....pdf", "page": n, "sha256": "<file hash>"}` for PDF (1-based page; `start_char`/`end_char` optional, not checked) |
 | `said_on` | string or null | date the source states (ISO); null if not stated |
 | `ingested_on` | string | `2026-12-10` |
 | `expires_at` | string or null | from the source's horizon or event date; null + `expiry_note` when the source gives none |
