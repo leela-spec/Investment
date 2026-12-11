@@ -120,6 +120,14 @@ def run_document(ref: str, *, store: Path = D.STORE, records_root: Path = D.RECO
     (folder / "highlights.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
     (folder / "landing.json").write_text(json.dumps(landings, ensure_ascii=False, indent=2), encoding="utf-8")
     (folder / "rejected.json").write_text(json.dumps(rejected, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        from ipos.research.resolve import resolve_records
+        resolved = resolve_records(records)
+        (folder / "resolved.json").write_text(json.dumps(resolved, ensure_ascii=False, indent=2), encoding="utf-8")
+        status["resolved_counts"] = resolved["counts"]
+    except Exception as ex:  # noqa: BLE001 - the resolver is a reader aid; its failure must not lose the records
+        status["resolved_error"] = f"{type(ex).__name__}: {ex}"
+        log(f"warning: instrument resolver failed: {status['resolved_error']}")
     (folder / "chunks.json").write_text(json.dumps(_chunks_json(doc, layout, records, rejected, status), ensure_ascii=False, indent=2), encoding="utf-8")
     (folder / "extraction.json").write_text(json.dumps(status | {"records": len(records), "landings": len(landings), "rejected": len(rejected)},
                                                        ensure_ascii=False, indent=2), encoding="utf-8")

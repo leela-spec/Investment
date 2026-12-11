@@ -416,3 +416,11 @@ def test_server_mode_headless_credentials(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     r.run("s", "u", {})
     assert "--bare" in calls[1] and "--safe-mode" not in calls[1]
+
+
+def test_pipeline_writes_resolved_json(store, tmp_path):
+    res = run_document("abababababab", store=store, records_root=tmp_path / "records", runner=FakeRunner(), ingested_on="2026-12-11",
+                       log=lambda m: None)
+    resolved = json.loads((res["folder"] / "resolved.json").read_text(encoding="utf-8"))
+    assert set(resolved) >= {"counts", "instruments", "records"} and len(resolved["records"]) == len(res["records"])
+    assert res["status"]["resolved_counts"] == resolved["counts"] and "resolved_error" not in res["status"]

@@ -29,7 +29,7 @@ Exit codes: 0 done, 2 at least one document pending (Sonnet unavailable; reason 
 | Code extractors | `regex_extract.py` | index levels and trend lines, position pages (ids as printed, product table, levels, analyst targets), dated events, author-position disclosure |
 | Sonnet | `prose.py` | batches of prose chunks (about 9.000 characters), `claude -p --model sonnet --tools "" --safe-mode`, JSON against a schema; the model copies quotes and phrases, never writes dates or numbers |
 | Gate | `gate.py` | exact quote slice, `verify_pdf_quote` (PDF) or markdown line locator, 30 words, horizon/condition/magnitude found in the chunk, every level text found in the chunk and parsed by code, instrument id found in the chunk, dates by `dates.py`; failures go to `rejected.json` with the reason |
-| Output | `pipeline.py`, `landing.py` | `highlights.json`, `landing.json`, `chunks.json`, `rejected.json`, `extraction.json`; then `aggregate.py`, `trace_page.py`, `build_page.py` |
+| Output | `pipeline.py`, `landing.py` | `highlights.json`, `landing.json`, `resolved.json` (instrument resolver, `ipos/research/resolve.py`), `chunks.json`, `rejected.json`, `extraction.json`; then `aggregate.py`, `trace_page.py`, `build_page.py` |
 
 ## Sonnet access: laptop today, server later
 
