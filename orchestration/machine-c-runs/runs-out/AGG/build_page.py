@@ -375,14 +375,29 @@ def missing():
 
 
 # ------------------------------------------------------------------ g) records
+def trace_link(route):
+    """Link to the document trace page of a source, only if its trace.html exists."""
+    root = HERE.parents[3]
+    priv = root / "data" / "private" / "machine-c"
+    for d in (root / "orchestration" / "machine-c-runs" / "runs-out" / route, priv / "orchestration" / "machine-c-runs" / "runs-out" / route, priv / "records" / route):
+        if (d / "trace.html").is_file():
+            t = d / "trace.html"
+            return f'<p class="sm">Document trace: <a href="{escape(t.as_uri())}">{escape(str(t))}</a></p>'
+    return ""
+
+
 def records():
     o = []
+    last_route = None
     for r in A["records"]:
         rid = r["id"]
         loc = r["locator"]
+        if r["route"] != last_route:
+            last_route = r["route"]
+            o.append(f'<div class="srchd" style="grid-column:1/-1"><b>Source {escape(last_route)}: {escape(r["source"]["title"])}</b>{trace_link(last_route)}</div>')
         where = (f'segment {loc["segment_id"]}, t_start {loc["t_start"]} s' if "segment_id" in loc else f'p. {loc["page"]}' if "page" in loc else f'line {loc["line"]}')
         o.append(
-            f'<div class="card"><div class="row"><span class="tag">{rid} · {escape(r["highlight_type"])}</span><span>{badge(r["route"], "info")} {ver_badge(rid)}</span></div>'
+            f'<div class="card" id="rec-{rid}"><div class="row"><span class="tag">{rid} · {escape(r["highlight_type"])}</span><span>{badge(r["route"], "info")} {ver_badge(rid)}</span></div>'
             f'<p class="sm">{escape(r["source"]["title"])} ({escape(r["source"]["kind"])}) · about {escape(r["entity"])} · direction <b>{escape(r["direction"])}</b>{key(rp(rid,"direction"))}'
             + (f' · number: {escape(r["magnitude"])}{key(rp(rid,"magnitude"))}' if r["magnitude"] else "")
             + (f' · said on {escape(r["said_on"])}{key(rp(rid,"said_on"))}' if r["said_on"] else " · said on: not stated")

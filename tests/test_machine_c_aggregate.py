@@ -119,3 +119,46 @@ def test_pdf_locator_verified(tmp_path):
     p, out = agg(tmp_path, [folder], name="bad")
     v = json.loads(out.read_text(encoding="utf-8"))["records"][0]["verification"]
     assert not v["verified"]
+
+
+TRACE = ROOT / "orchestration" / "machine-c-runs" / "runs-out" / "AGG" / "trace_page.py"
+
+
+def test_trace_page_tiny_record(tmp_path):
+    pytest.importorskip("pypdf")
+    import hashlib
+    quote = "Rates stay high until March"
+    pdf = tmp_path / "doc.pdf"
+    _tiny_pdf(pdf, quote)
+    sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    folder = tmp_path / "tiny-doc"
+    folder.mkdir()
+    rec = {"id": "T-H1", "highlight_type": "rates_path", "entity": "FED", "direction": "up", "magnitude": None,
+           "horizon": None, "condition": None, "stated_confidence": None, "quote": quote,
+           "locator": {"path": str(pdf), "page": 1, "sha256": sha}, "said_on": "2026-01-01", "ingested_on": "2026-01-02",
+           "expires_at": None, "expiry_note": None, "why_it_matters": "test"}
+    land = [{"record_id": "T-H1", "slot": "A3", "lands_as": "x", "consumer": "MachineA", "next_reader": "nobody",
+             "numbers_needed": [], "status": "BUILD", "owner_decision": None},
+            {"record_id": "T-H1", "slot": "P_WATCH", "lands_as": "y", "consumer": "Report", "next_reader": "html.py",
+             "numbers_needed": [], "status": "EXISTS", "owner_decision": None}]
+    (folder / "highlights.json").write_text(json.dumps([rec]), encoding="utf-8")
+    (folder / "landing.json").write_text(json.dumps(land), encoding="utf-8")
+    p = subprocess.run([sys.executable, "-I", str(TRACE), "--records", str(folder), "--aggregate", str(tmp_path / "none.json")],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert p.returncode == 0, p.stderr
+    html = (folder / "trace.html").read_text(encoding="utf-8")
+    assert "1 records; 2 landings: 1 slots exist in code, 1 need building, 0 unused; loaded by the weekly run: 0" in html
+    assert "1 of 1 verified" in html and "file:///" in html and "#page=1" in html and 'id="rec-T-H1"' in html
+    txt = (folder / "extracted_text.txt").read_text(encoding="utf-8")
+    assert txt.startswith("=== page 1 ===") and quote in txt
+    # a wrong page makes verification fail
+    rec["locator"]["page"] = 2
+    (folder / "highlights.json").write_text(json.dumps([rec]), encoding="utf-8")
+    p = subprocess.run([sys.executable, "-I", str(TRACE), "--records", str(folder), "--aggregate", str(tmp_path / "none.json")],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert p.returncode == 0 and "0 of 1 verified" in (folder / "trace.html").read_text(encoding="utf-8")
+
+
+def test_trace_page_requires_records(tmp_path):
+    p = subprocess.run([sys.executable, "-I", str(TRACE), "--records", str(tmp_path)], capture_output=True, text=True, cwd=ROOT)
+    assert p.returncode != 0 and "highlights.json" in p.stderr
