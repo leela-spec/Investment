@@ -324,7 +324,13 @@ Landing citations for `html.py:402-404`, `:790-792`, `ipos/export/report.py:143-
 
 ## 8. Owner decisions
 
-None is decided. Do not treat a default, a recommendation in a route report, or a rule a route chose for its own `expires_at` as an answer. The list below is copied from `aggregate.json` key `missing.owner_decisions` (20 distinct decisions on 28 landings, `counts.owner_decisions_distinct`, `counts.landings_with_owner_decision`), verbatim, with the records each one blocks. Decision 7 is phrased by the route as a recommendation; it is still open.
+Decided 2026-12-11 (owner, in the orchestrator chat):
+- **Runner:** the extraction runs automatically on arrival. The intake task hands each newly stored document to a Sonnet run; records are ready within the hour.
+- **Non-held stocks:** they go to a "Research candidates" panel with levels, quote and expiry. Nothing changes in Machine B until the owner adds a name.
+- **Research source:** left open. No Chartzeit mail reached the mailbox in 60 days; the owner wants to understand why first.
+- D1-D3 of `docs/machine-c/destination-map.md` (IPOS draws the research line; records carry stock levels and the author's certificate setup; research may move Machine B weights only after an instrument-level rule with caps and expiry, display first) are recorded in that file.
+
+The 20 decisions below are still open. Do not treat a default, a recommendation in a route report, or a rule a route chose for its own `expires_at` as an answer. The list below is copied from `aggregate.json` key `missing.owner_decisions` (20 distinct decisions on 28 landings, `counts.owner_decisions_distinct`, `counts.landings_with_owner_decision`), verbatim, with the records each one blocks. Decision 7 is phrased by the route as a recommendation; it is still open.
 
 | # | Decision (verbatim from `aggregate.json`) | Blocks records | Slots |
 |---|---|---|---|
