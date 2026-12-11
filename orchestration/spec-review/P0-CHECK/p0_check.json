@@ -1,0 +1,2103 @@
+{
+ "run_utc": "2026-12-10T14:49:26+00:00",
+ "python": "3.12.13",
+ "backtest": {
+  "run_backtest_params": [
+   "dates",
+   "closes",
+   "highs",
+   "lows",
+   "benchmark",
+   "horizon",
+   "floor",
+   "rf_weekly"
+  ],
+  "cost_param_present": false,
+  "src_lines": {
+   "dataclass_comment_time_in_market": "time_in_market_pct: float         # weeks with budget > 0",
+   "calc_time_in_market": "time_in_market_pct=round(float(np.mean(budgets[1:len(scaled) + 1] > floor + 1e-9) * 100), 2)",
+   "format_report_label": "f\"time above floor={r.drawdown_suppression.time_in_market_pct}%\",",
+   "scaled_alignment_line": [
+    263
+   ]
+  },
+  "fact_weekly_cols": [
+   "series_id",
+   "as_of_date",
+   "value",
+   "vintage_id",
+   "obs_date",
+   "ingested_at"
+  ],
+  "spx_weekly_rows": 2971,
+  "spx_weekly_synthetic_rows": 0,
+  "synthetic_vintage_rows_any_series": 0,
+  "fact_weekly_series_like_spx": [
+   "SPX"
+  ],
+  "fallback_input": {
+   "table": "fact_weekly",
+   "n_weeks": 2971,
+   "span": [
+    "1970-01-02",
+    "2026-12-04"
+   ],
+   "highs_lows_used": false,
+   "synthetic_rows_excluded": 0
+  },
+  "prod_sql_equals_regime_weekly_ohlc": true,
+  "prod_input": {
+   "table": "fact_ohlc",
+   "n_weeks": 2971,
+   "span": [
+    "1969-12-29",
+    "2026-11-30"
+   ],
+   "highs_lows_used": true,
+   "synthetic_rows_excluded": 0
+  },
+  "fact_ohlc_spx": {
+   "vintages": 9,
+   "span": [
+    "1970-01-02",
+    "2026-12-04"
+   ],
+   "rows_null_high_or_low": 0,
+   "rows_high_eq_low": 19,
+   "rows_high_eq_low_before_1983": 18,
+   "latest_vintage_rows": 14354
+  },
+  "prod_vs_fallback_close": {
+   "matched_weeks": 2971,
+   "max_abs_diff_pct": 40.672,
+   "n_over_0p5pct": 7,
+   "unmatched_prod_weeks": 0
+  },
+  "fallback": {
+   "n_weeks": 2971,
+   "seconds": 5.7,
+   "accuracy": {
+    "pct": 22.86,
+    "n_evaluated": 1999,
+    "hits": 457,
+    "ambiguous": 940,
+    "confusion": {
+     "CHOPPY": {
+      "TRENDY": 469,
+      "CHOPPY": 389,
+      "MOMENTUM": 405
+     },
+     "MOMENTUM": {
+      "MOMENTUM": 2,
+      "TRENDY": 1,
+      "CHOPPY": 2
+     },
+     "TRENDY": {
+      "MOMENTUM": 72,
+      "TRENDY": 66,
+      "CHOPPY": 62
+     },
+     "UNCERTAIN": {
+      "MOMENTUM": 151,
+      "TRENDY": 197,
+      "CHOPPY": 183
+     }
+    },
+    "recall_by_regime": {
+     "UNCERTAIN": 0.0,
+     "CHOPPY": 30.8,
+     "TRENDY": 33.0,
+     "MOMENTUM": 40.0
+    },
+    "realized_label_share_pct": {
+     "TRENDY": 36.67,
+     "CHOPPY": 31.82,
+     "MOMENTUM": 31.52
+    },
+    "always_most_common_realized_label_pct": 36.67,
+    "predicted_label_counts": {
+     "CHOPPY": 1263,
+     "MOMENTUM": 5,
+     "TRENDY": 200,
+     "UNCERTAIN": 531
+    }
+   },
+   "engine_headline": {
+    "static_max_dd_pct": -56.2441,
+    "scaled_max_dd_pct": -34.7617,
+    "suppression_pct": 38.19,
+    "avg_risk_budget": 0.5214,
+    "time_in_market_pct": 99.53,
+    "static_worst_week_pct": -27.6636,
+    "scaled_worst_week_pct": -16.7045
+   },
+   "static": {
+    "total_return_pct": 7746.3116,
+    "ann_vol_pct": 20.9994,
+    "max_dd_pct": -56.2441,
+    "worst_week_pct": -27.6636,
+    "sharpe": 0.4671,
+    "calmar": 0.1411
+   },
+   "scaled_as_engine_applies": {
+    "total_return_pct": 1196.7106,
+    "ann_vol_pct": 11.5388,
+    "max_dd_pct": -34.7617,
+    "worst_week_pct": -16.7045,
+    "sharpe": 0.4461,
+    "calmar": 0.132
+   },
+   "scaled_budget_lagged_one_week": {
+    "total_return_pct": 1344.4593,
+    "ann_vol_pct": 11.6143,
+    "max_dd_pct": -31.6501,
+    "worst_week_pct": -16.7045,
+    "sharpe": 0.4601,
+    "calmar": 0.1512
+   },
+   "avg_risk_budget_engine_slice": 0.52138,
+   "avg_risk_budget_lagged_slice": 0.521263,
+   "exposure_matched_engine_avg": {
+    "total_return_pct": 1222.9368,
+    "ann_vol_pct": 10.9487,
+    "max_dd_pct": -33.7636,
+    "worst_week_pct": -14.4232,
+    "sharpe": 0.4671,
+    "calmar": 0.137
+   },
+   "exposure_matched_lagged_avg": {
+    "total_return_pct": 1222.265,
+    "ann_vol_pct": 10.9462,
+    "max_dd_pct": -33.7571,
+    "worst_week_pct": -14.42,
+    "sharpe": 0.4671,
+    "calmar": 0.137
+   },
+   "exposure_matched_rounded_0p5214": {
+    "total_return_pct": 1223.0481,
+    "ann_vol_pct": 10.9491,
+    "max_dd_pct": -33.7647,
+    "worst_week_pct": -14.4238,
+    "sharpe": 0.4671,
+    "calmar": 0.137
+   },
+   "linear_estimate_static_dd_x_avg": 29.32,
+   "pct_weeks_budget_eq_floor": 0.47,
+   "weeks_budget_eq_floor": 14,
+   "min_budget_after_warmup": 0.4,
+   "budget_label_share_pct": {
+    "CHOPPY": 61.16,
+    "MOMENTUM": 0.34,
+    "TRENDY": 10.03,
+    "UNCERTAIN": 28.48
+   },
+   "weeks_with_budget_eq_1p0_pct": 10.03,
+   "corr_budget_with_return_engine": 0.0013,
+   "corr_budget_with_return_lagged": 0.009,
+   "worst_static_dd_window": {
+    "peak": "2007-10-05",
+    "trough": "2009-03-06",
+    "avg_engine_budget_in_window": 0.4959,
+    "avg_lagged_budget_in_window": 0.4959
+   }
+  },
+  "prod": {
+   "n_weeks": 2971,
+   "seconds": 13.9,
+   "accuracy": {
+    "pct": 22.59,
+    "n_evaluated": 2005,
+    "hits": 453,
+    "ambiguous": 934,
+    "confusion": {
+     "CHOPPY": {
+      "TRENDY": 474,
+      "CHOPPY": 382,
+      "MOMENTUM": 398
+     },
+     "MOMENTUM": {
+      "MOMENTUM": 2,
+      "TRENDY": 1,
+      "CHOPPY": 1
+     },
+     "TRENDY": {
+      "MOMENTUM": 77,
+      "TRENDY": 69,
+      "CHOPPY": 69
+     },
+     "UNCERTAIN": {
+      "MOMENTUM": 148,
+      "TRENDY": 197,
+      "CHOPPY": 187
+     }
+    },
+    "recall_by_regime": {
+     "UNCERTAIN": 0.0,
+     "CHOPPY": 30.46,
+     "TRENDY": 32.09,
+     "MOMENTUM": 50.0
+    },
+    "realized_label_share_pct": {
+     "TRENDY": 36.96,
+     "CHOPPY": 31.87,
+     "MOMENTUM": 31.17
+    },
+    "always_most_common_realized_label_pct": 36.96,
+    "predicted_label_counts": {
+     "CHOPPY": 1254,
+     "MOMENTUM": 4,
+     "TRENDY": 215,
+     "UNCERTAIN": 532
+    }
+   },
+   "engine_headline": {
+    "static_max_dd_pct": -56.2441,
+    "scaled_max_dd_pct": -34.7617,
+    "suppression_pct": 38.19,
+    "avg_risk_budget": 0.5255,
+    "time_in_market_pct": 99.53,
+    "static_worst_week_pct": -18.1955,
+    "scaled_worst_week_pct": -11.6005
+   },
+   "static": {
+    "total_return_pct": 7746.3116,
+    "ann_vol_pct": 16.4455,
+    "max_dd_pct": -56.2441,
+    "worst_week_pct": -18.1955,
+    "sharpe": 0.5475,
+    "calmar": 0.1411
+   },
+   "scaled_as_engine_applies": {
+    "total_return_pct": 1215.1571,
+    "ann_vol_pct": 9.3684,
+    "max_dd_pct": -34.7617,
+    "worst_week_pct": -11.6005,
+    "sharpe": 0.5287,
+    "calmar": 0.1327
+   },
+   "scaled_budget_lagged_one_week": {
+    "total_return_pct": 1253.6713,
+    "ann_vol_pct": 9.312,
+    "max_dd_pct": -31.6501,
+    "worst_week_pct": -11.6005,
+    "sharpe": 0.5366,
+    "calmar": 0.1475
+   },
+   "avg_risk_budget_engine_slice": 0.525455,
+   "avg_risk_budget_lagged_slice": 0.525337,
+   "exposure_matched_engine_avg": {
+    "total_return_pct": 1103.0683,
+    "ann_vol_pct": 8.6413,
+    "max_dd_pct": -33.987,
+    "worst_week_pct": -9.5609,
+    "sharpe": 0.5475,
+    "calmar": 0.131
+   },
+   "exposure_matched_lagged_avg": {
+    "total_return_pct": 1102.4554,
+    "ann_vol_pct": 8.6394,
+    "max_dd_pct": -33.9806,
+    "worst_week_pct": -9.5587,
+    "sharpe": 0.5475,
+    "calmar": 0.131
+   },
+   "exposure_matched_rounded_0p5214": {
+    "total_return_pct": 1082.1443,
+    "ann_vol_pct": 8.5747,
+    "max_dd_pct": -33.7647,
+    "worst_week_pct": -9.4871,
+    "sharpe": 0.5475,
+    "calmar": 0.1309
+   },
+   "linear_estimate_static_dd_x_avg": 29.55,
+   "pct_weeks_budget_eq_floor": 0.47,
+   "weeks_budget_eq_floor": 14,
+   "min_budget_after_warmup": 0.4,
+   "budget_label_share_pct": {
+    "CHOPPY": 60.28,
+    "MOMENTUM": 0.13,
+    "TRENDY": 10.97,
+    "UNCERTAIN": 28.61
+   },
+   "weeks_with_budget_eq_1p0_pct": 10.98,
+   "corr_budget_with_return_engine": 0.0107,
+   "corr_budget_with_return_lagged": 0.0129,
+   "worst_static_dd_window": {
+    "peak": "2007-10-01",
+    "trough": "2009-03-02",
+    "avg_engine_budget_in_window": 0.4959,
+    "avg_lagged_budget_in_window": 0.4959
+   }
+  }
+ },
+ "advisor": {
+  "snapshot_as_of": "2026-12-04",
+  "snapshot_indicator_count": 22,
+  "snapshot_indicators_stale": 9,
+  "snapshot_spread_keys": [
+   "/contradictions[1]/details/module_spread(Credit)",
+   "/contradictions[2]/details/module_spread(EquityRisk)"
+  ],
+  "snapshot_contradictions_type": "list",
+  "verdict": {
+   "posture": "HEDGED",
+   "confidence": 59.09,
+   "tilts": {
+    "equity": 0.0307,
+    "duration": -0.1848,
+    "credit": -0.2315,
+    "usd": -0.0754,
+    "commodities": 0.2011,
+    "growth": 0.1206
+   },
+   "regime": "CHOPPY",
+   "regime_scaler": 0.5,
+   "fired": [
+    [
+     "R001",
+     "Broad equity trend supportive",
+     "rulebook=EQUITY",
+     "low"
+    ],
+    [
+     "R003",
+     "VIX elevated stress",
+     "rulebook=EQUITY",
+     "high"
+    ],
+    [
+     "R038",
+     "HY OAS widening warning",
+     "rulebook=CREDIT",
+     "high"
+    ],
+    [
+     "R064",
+     "USD strong AND credit stressed (double squeeze setup)",
+     "rulebook=FX",
+     "high"
+    ],
+    [
+     "R071",
+     "Dracula (copper) says growth accelerating",
+     "rulebook=COMMODITIES",
+     "low"
+    ],
+    [
+     "R092",
+     "Positioning data stale/unavailable this week",
+     "rulebook=POSITIONING",
+     "low"
+    ],
+    [
+     "R111",
+     "Fed balance sheet expanding",
+     "rulebook=LIQUIDITY",
+     "low"
+    ]
+   ],
+   "fired_count": 7,
+   "skipped_count": 79,
+   "notes": [
+    "contradictions_fired=1"
+   ]
+  },
+  "rule_count": 126,
+  "rule_ids_unique": 126,
+  "not_fired_count": 40,
+  "fired_skipped_notfired_sum": 126,
+  "rule_id_regex_unique_in_source": 126,
+  "rules_by_rulebook": {
+   "EQUITY": 18,
+   "RATES": 18,
+   "CREDIT": 16,
+   "FX": 14,
+   "COMMODITIES": 12,
+   "POSITIONING": 14,
+   "MACRO": 18,
+   "LIQUIDITY": 16
+  },
+  "process_steps": [
+   {
+    "id": "S01",
+    "name": "Data pull completed for all critical series",
+    "constant_true": false,
+    "line": 566
+   },
+   {
+    "id": "S02",
+    "name": "Stale-series review done (no unflagged staleness)",
+    "constant_true": true,
+    "line": 568
+   },
+   {
+    "id": "S03",
+    "name": "Canonical values computed for active registry",
+    "constant_true": false,
+    "line": 570
+   },
+   {
+    "id": "S04",
+    "name": "Weekly scores produced (0-100) for every active indicator",
+    "constant_true": false,
+    "line": 572
+   },
+   {
+    "id": "S05",
+    "name": "Module aggregation complete",
+    "constant_true": false,
+    "line": 574
+   },
+   {
+    "id": "S06",
+    "name": "Regime classified",
+    "constant_true": false,
+    "line": 576
+   },
+   {
+    "id": "S07",
+    "name": "Contradiction set evaluated",
+    "constant_true": false,
+    "line": 578
+   },
+   {
+    "id": "S08",
+    "name": "No unresolved critical data gap",
+    "constant_true": false,
+    "line": 580
+   },
+   {
+    "id": "S09",
+    "name": "Equity rulebook reviewed",
+    "constant_true": true,
+    "line": 582
+   },
+   {
+    "id": "S10",
+    "name": "Rates rulebook reviewed",
+    "constant_true": true,
+    "line": 583
+   },
+   {
+    "id": "S11",
+    "name": "Credit rulebook reviewed",
+    "constant_true": true,
+    "line": 584
+   },
+   {
+    "id": "S12",
+    "name": "FX rulebook reviewed",
+    "constant_true": true,
+    "line": 585
+   },
+   {
+    "id": "S13",
+    "name": "Commodities rulebook reviewed",
+    "constant_true": true,
+    "line": 586
+   },
+   {
+    "id": "S14",
+    "name": "Positioning rulebook reviewed",
+    "constant_true": true,
+    "line": 587
+   },
+   {
+    "id": "S15",
+    "name": "Macro fundamentals rulebook reviewed",
+    "constant_true": true,
+    "line": 588
+   },
+   {
+    "id": "S16",
+    "name": "Liquidity rulebook reviewed",
+    "constant_true": true,
+    "line": 589
+   },
+   {
+    "id": "S17",
+    "name": "Curve regime cross-checked vs ISM new orders",
+    "constant_true": true,
+    "line": 590
+   },
+   {
+    "id": "S18",
+    "name": "Credit-vs-equity lead-lag inspected",
+    "constant_true": true,
+    "line": 591
+   },
+   {
+    "id": "S19",
+    "name": "USD direction reconciled with broad index and DXY proxy",
+    "constant_true": true,
+    "line": 592
+   },
+   {
+    "id": "S20",
+    "name": "Commodity complex checked against copper-gold balance",
+    "constant_true": true,
+    "line": 593
+   },
+   {
+    "id": "S21",
+    "name": "Liquidity triad (WALCL/RRP/TGA) reconciled",
+    "constant_true": true,
+    "line": 594
+   },
+   {
+    "id": "S22",
+    "name": "COT extremes flagged if present",
+    "constant_true": true,
+    "line": 595
+   },
+   {
+    "id": "S23",
+    "name": "Intra-module disagreement reviewed (spread >= 60)",
+    "constant_true": true,
+    "line": 596
+   },
+   {
+    "id": "S24",
+    "name": "High-severity contradictions escalated",
+    "constant_true": true,
+    "line": 597
+   },
+   {
+    "id": "S25",
+    "name": "Regime risk scaler applied to risk budget",
+    "constant_true": true,
+    "line": 598
+   },
+   {
+    "id": "S26",
+    "name": "Posture tilts computed per stance dimension",
+    "constant_true": true,
+    "line": 599
+   },
+   {
+    "id": "S27",
+    "name": "Portfolio weights compared against suggested tilts",
+    "constant_true": true,
+    "line": 600
+   },
+   {
+    "id": "S28",
+    "name": "Mismatch contradictions acknowledged",
+    "constant_true": true,
+    "line": 601
+   },
+   {
+    "id": "S29",
+    "name": "Confidence computed (quality + stability)",
+    "constant_true": true,
+    "line": 602
+   },
+   {
+    "id": "S30",
+    "name": "Low-confidence weeks downgraded to NEUTRAL posture",
+    "constant_true": true,
+    "line": 603
+   },
+   {
+    "id": "S31",
+    "name": "Narrative restricted to pre-computed numbers",
+    "constant_true": true,
+    "line": 604
+   },
+   {
+    "id": "S32",
+    "name": "No fabricated metrics introduced by LLM narration",
+    "constant_true": true,
+    "line": 605
+   },
+   {
+    "id": "S33",
+    "name": "Forecast targets recorded before reading outcomes",
+    "constant_true": true,
+    "line": 606
+   },
+   {
+    "id": "S34",
+    "name": "Prior-week forecast hit/miss logged",
+    "constant_true": true,
+    "line": 607
+   },
+   {
+    "id": "S35",
+    "name": "Backtest/regime accuracy refreshed monthly",
+    "constant_true": true,
+    "line": 608
+   },
+   {
+    "id": "S36",
+    "name": "Drawdown-suppression stats reviewed",
+    "constant_true": true,
+    "line": 609
+   },
+   {
+    "id": "S37",
+    "name": "Snapshot exported and validated",
+    "constant_true": true,
+    "line": 610
+   },
+   {
+    "id": "S38",
+    "name": "HTML report written",
+    "constant_true": true,
+    "line": 611
+   },
+   {
+    "id": "S39",
+    "name": "Run log row written (OK/DEGRADED)",
+    "constant_true": true,
+    "line": 612
+   },
+   {
+    "id": "S40",
+    "name": "Golden tests green",
+    "constant_true": true,
+    "line": 613
+   },
+   {
+    "id": "S41",
+    "name": "No synthetic fixture leaked into live snapshot",
+    "constant_true": true,
+    "line": 614
+   },
+   {
+    "id": "S42",
+    "name": "Human sign-off recorded before any portfolio change",
+    "constant_true": true,
+    "line": 615
+   },
+   {
+    "id": "S43",
+    "name": "Weekly archive committed",
+    "constant_true": true,
+    "line": 616
+   },
+   {
+    "id": "S44",
+    "name": "Next-week watchlist extracted from fired contradictions",
+    "constant_true": true,
+    "line": 617
+   }
+  ],
+  "process_steps_n": 44,
+  "process_steps_constant_true": 37,
+  "process_steps_registry_len": 44,
+  "grep_lambda_s_true_count": 37,
+  "checklist_ok_true": 44,
+  "checklist_ok_false_or_none": [],
+  "summarize_line": [
+   "Process checklist: 44/44 steps passed."
+  ],
+  "registry_active_n": 22,
+  "registry_candidate_n": 120,
+  "registry_active_subset_of_candidate": true,
+  "registry_active_not_in_candidate": [],
+  "snapshot_ids_equal_active_registry": true,
+  "id_key_in_registry": "series_id",
+  "registry_120_lines_with_dash_id": 0,
+  "skipped_recomputed_n": 79,
+  "skipped_matches_advise": true,
+  "skip_classes_counts": {
+   "a_in_120_only": 75,
+   "b_in_neither": 4,
+   "c_predicate_error": 0,
+   "mixed_a_and_b": 0,
+   "other_ids_present": 0
+  },
+  "skip_classes_examples": {
+   "a_in_120_only": [
+    {
+     "rule": "R005",
+     "missing": [
+      "TERM_VIX"
+     ]
+    },
+    {
+     "rule": "R006",
+     "missing": [
+      "SPX_200DMA_BREADTH"
+     ]
+    },
+    {
+     "rule": "R007",
+     "missing": [
+      "SPX_200DMA_BREADTH"
+     ]
+    },
+    {
+     "rule": "R008",
+     "missing": [
+      "PUTCALL_CBOE"
+     ]
+    },
+    {
+     "rule": "R009",
+     "missing": [
+      "PUTCALL_CBOE"
+     ]
+    }
+   ],
+   "b_in_neither": [
+    {
+     "rule": "R033",
+     "missing": [
+      "DE10Y"
+     ]
+    },
+    {
+     "rule": "R043",
+     "missing": [
+      "HYG"
+     ]
+    },
+    {
+     "rule": "R044",
+     "missing": [
+      "HYG"
+     ]
+    },
+    {
+     "rule": "R045",
+     "missing": [
+      "LQD"
+     ]
+    }
+   ],
+   "c_predicate_error": [],
+   "mixed_a_and_b": [],
+   "other_ids_present": []
+  },
+  "missing_ids_distinct": 62,
+  "missing_ids_in_120": [
+   "AUDUSD",
+   "BOGMBASE",
+   "BOJ_BASE_MONEY",
+   "CCC_OAS",
+   "COT_10Y_COMM",
+   "COT_10Y_SPEC",
+   "COT_AGG_SPEC_Z",
+   "COT_COPPER_SPEC",
+   "COT_CRUDE_SPEC",
+   "COT_ED_SPEC",
+   "COT_EUR_COMM",
+   "COT_GOLD_COMM",
+   "COT_JPY_COMM",
+   "COT_SPX_COMM",
+   "COT_SPX_SPEC",
+   "COT_USD_IDX_SPEC",
+   "CPILFESL_YOY",
+   "CP_SPREAD_3M",
+   "DBA",
+   "DFII10",
+   "DGS2",
+   "DGS30",
+   "DX_Y",
+   "ECB_ASSETS",
+   "ECB_M3",
+   "EEM",
+   "EM_FX_ETF",
+   "EM_HY_OAS",
+   "EU_HY_OAS",
+   "GBPUSD",
+   "GLOBAL_M2_PROXY",
+   "HH_NATGAS",
+   "ISM_EMPLOYMENT",
+   "ISM_INVENTORIES",
+   "ISM_NEW_ORDERS",
+   "ISM_NONMAN_PMI",
+   "ISM_PMI",
+   "ISM_PRICES",
+   "ISM_SUPPLIER_DELIV",
+   "JPY_REAL_EFF",
+   "M2_SL",
+   "NET_LIQ_FED",
+   "NIKKEI",
+   "NYSE_ADV_DEC_50DMA",
+   "PAYEMS",
+   "PBOC_M2_CN",
+   "PUTCALL_CBOE",
+   "RRP_REVERSE_REPO",
+   "SOFR",
+   "SPX_200DMA_BREADTH",
+   "SPX_RISK_PREMIUM_ERP",
+   "SPX_TURNOVER",
+   "T10YIE",
+   "T5YIE",
+   "TED_SPREAD",
+   "TERM_VIX",
+   "TGA_BALANCE",
+   "UNRATE",
+   "USDJPY"
+  ],
+  "missing_ids_in_neither": [
+   "DE10Y",
+   "HYG",
+   "LQD"
+  ],
+  "promote_registry_default_promotes_n": 38,
+  "promote_registry_default_ids_unblock_rules": {},
+  "missing_ids_in_120_with_fact_weekly_data": [],
+  "rules_unblockable_by_default_promotion_ids_only": 33,
+  "rules_unblockable_if_all_120_promoted_ids_only": 75,
+  "promote_script_selection": "file order, first (60 - active) not in active; no per-indicator selection",
+  "promote_script_has_validation_code": false,
+  "spread_rules": [
+   "R013",
+   "R036",
+   "R046",
+   "R063",
+   "R077"
+  ],
+  "spread_rules_lines": [
+   166,
+   254,
+   291,
+   348,
+   394
+  ],
+  "spread_rules_result_with_empty_spread": {
+   "R013": false,
+   "R036": false,
+   "R046": false,
+   "R063": false,
+   "R077": false
+  },
+  "spread_rules_fired_with_spread_supplied": [
+   "R013",
+   "R036",
+   "R046",
+   "R063",
+   "R077"
+  ],
+  "agg_module_columns": [
+   "as_of_date",
+   "module_id",
+   "stance_dim",
+   "module_score",
+   "module_confidence",
+   "stance_value",
+   "params_json"
+  ],
+  "spread_computable_from_fact_score": 8,
+  "contradictions_py_computes_spread_lines": [
+   163,
+   175
+  ],
+  "contradictions_py_spread_text": [
+   "    spreads: dict[str, float] = {}",
+   "    rows = con.execute(",
+   "        \"\"\"",
+   "        SELECT d.module_id, max(s.score_0_100) - min(s.score_0_100)"
+  ],
+  "verdict_with_real_spreads": {
+   "posture": "HEDGED",
+   "fired_count": 9,
+   "skipped_count": 79,
+   "spread_rules_fired": [
+    "R013",
+    "R046"
+   ],
+   "spreads": {
+    "Credit": 78.21,
+    "RatesLiquidity": 33.0,
+    "Commodities": 14.74,
+    "Liquidity": 27.55,
+    "EquityRisk": 83.97,
+    "FX": 21.79,
+    "Fundamentals": 14.1,
+    "GrowthRisk": 25.0
+   }
+  },
+  "posture_base_tilts_only_net": 0.1908,
+  "posture_net_with_rules": -0.1393,
+  "posture_rule_independent_reason": "regime == UNCERTAIN or >=2 high rules -> HEDGED; else thresholds on net tilt",
+  "high_severity_fired": 3,
+  "risk_scaler_defs": [
+   "ipos/aggregate/regime.py:25",
+   "ipos/advisor/rule_engine.py:43"
+  ],
+  "risk_scaler_equal": true,
+  "files_importing_rule_engine": [
+   "ipos/backtest/engine.py"
+  ],
+  "files_importing_backtest": [],
+  "files_importing_export_telegram": [
+   "ipos/alerts/sender.py",
+   "ipos/export/telegram.py"
+  ],
+  "run_py_mentions": {
+   "advisor": false,
+   "backtest": false,
+   "telegram": false
+  },
+  "tests_dir_files_matching_component": {
+   "advisor": [
+    "tests/alerts/conftest.py",
+    "tests/alerts/test_migrations.py",
+    "tests/alerts/test_ops.py"
+   ],
+   "backtest": [],
+   "telegram": []
+  }
+ },
+ "advisor_vs_report": {
+  "report_md_risk_line": [
+   "- **Risk budget:** 26.9 / 100 (base 53.8 \u00d7 regime scaler 0.5)",
+   "- **Regime:** CHOPPY (confidence 55, risk_scaler 0.5)"
+  ]
+ },
+ "telegram": {
+  "dispatch_dry_run_returns_before_send": {
+   "dry_run_branch_line": [
+    290
+   ],
+   "send_call_line": [
+    295
+   ]
+  },
+  "snapshot_dirs_total": 12,
+  "snapshot_dirs_with_report_md": 12,
+  "last3": [
+   "2026-11-20",
+   "2026-11-27",
+   "2026-12-04"
+  ],
+  "per_report": {
+   "2026-11-20": {
+    "chars": 2042,
+    "under_3900": true,
+    "truncated_marker": false,
+    "sections_found": {
+     "title": true,
+     "risk_budget": true,
+     "confidence": true,
+     "breadth": true,
+     "regime": true,
+     "risk_scaler": true,
+     "stance_vector": true,
+     "contradictions": true,
+     "order_ticket_summary": true,
+     "batch1_table": true
+    },
+    "sections_missing": [],
+    "ticket_lines": 15,
+    "ticket_lines_with_share_token": 14,
+    "ticket_lines_with_limit_token": 15,
+    "ticket_lines_with_value_token": 15,
+    "more_tickets_line": false,
+    "ticket_summary_line_present": true,
+    "ticket_summary_number_tokens": 6,
+    "ticket_summary_currency_markers": 3,
+    "digest_numbers_total": 89,
+    "digest_numbers_not_verbatim_in_report": 0,
+    "markdown_risk_digest": {
+     "underscore": 4,
+     "asterisk": 104,
+     "backtick": 50,
+     "open_bracket": 2,
+     "lines_odd_asterisk": 0,
+     "lines_odd_underscore": 0,
+     "lines_odd_backtick": 0
+    },
+    "markdown_risk_ticket_lines_only": {
+     "underscore": 0,
+     "asterisk": 60,
+     "backtick": 30,
+     "open_bracket": 0,
+     "lines_odd_asterisk": 0,
+     "lines_odd_underscore": 0,
+     "lines_odd_backtick": 0
+    },
+    "report_md_sections_h2": 12
+   },
+   "2026-11-27": {
+    "chars": 2042,
+    "under_3900": true,
+    "truncated_marker": false,
+    "sections_found": {
+     "title": true,
+     "risk_budget": true,
+     "confidence": true,
+     "breadth": true,
+     "regime": true,
+     "risk_scaler": true,
+     "stance_vector": true,
+     "contradictions": true,
+     "order_ticket_summary": true,
+     "batch1_table": true
+    },
+    "sections_missing": [],
+    "ticket_lines": 15,
+    "ticket_lines_with_share_token": 14,
+    "ticket_lines_with_limit_token": 15,
+    "ticket_lines_with_value_token": 15,
+    "more_tickets_line": false,
+    "ticket_summary_line_present": true,
+    "ticket_summary_number_tokens": 6,
+    "ticket_summary_currency_markers": 3,
+    "digest_numbers_total": 89,
+    "digest_numbers_not_verbatim_in_report": 0,
+    "markdown_risk_digest": {
+     "underscore": 4,
+     "asterisk": 104,
+     "backtick": 50,
+     "open_bracket": 2,
+     "lines_odd_asterisk": 0,
+     "lines_odd_underscore": 0,
+     "lines_odd_backtick": 0
+    },
+    "markdown_risk_ticket_lines_only": {
+     "underscore": 0,
+     "asterisk": 60,
+     "backtick": 30,
+     "open_bracket": 0,
+     "lines_odd_asterisk": 0,
+     "lines_odd_underscore": 0,
+     "lines_odd_backtick": 0
+    },
+    "report_md_sections_h2": 12
+   },
+   "2026-12-04": {
+    "chars": 2116,
+    "under_3900": true,
+    "truncated_marker": false,
+    "sections_found": {
+     "title": true,
+     "risk_budget": true,
+     "confidence": true,
+     "breadth": true,
+     "regime": true,
+     "risk_scaler": true,
+     "stance_vector": true,
+     "contradictions": true,
+     "order_ticket_summary": true,
+     "batch1_table": true
+    },
+    "sections_missing": [],
+    "ticket_lines": 15,
+    "ticket_lines_with_share_token": 14,
+    "ticket_lines_with_limit_token": 15,
+    "ticket_lines_with_value_token": 15,
+    "more_tickets_line": false,
+    "ticket_summary_line_present": true,
+    "ticket_summary_number_tokens": 6,
+    "ticket_summary_currency_markers": 3,
+    "digest_numbers_total": 89,
+    "digest_numbers_not_verbatim_in_report": 0,
+    "markdown_risk_digest": {
+     "underscore": 4,
+     "asterisk": 108,
+     "backtick": 50,
+     "open_bracket": 3,
+     "lines_odd_asterisk": 0,
+     "lines_odd_underscore": 0,
+     "lines_odd_backtick": 0
+    },
+    "markdown_risk_ticket_lines_only": {
+     "underscore": 0,
+     "asterisk": 60,
+     "backtick": 30,
+     "open_bracket": 0,
+     "lines_odd_asterisk": 0,
+     "lines_odd_underscore": 0,
+     "lines_odd_backtick": 0
+    },
+    "report_md_sections_h2": 12
+   }
+  },
+  "deleted_section_test": {
+   "Contradictions": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": false,
+    "prints_none_flagged_default": true,
+    "prints_no_capital_release_default": false,
+    "prints_scaler_1_0_default": false,
+    "default_printed_as_data": true
+   },
+   "Stance vector": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": false,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": false,
+    "prints_scaler_1_0_default": false,
+    "default_printed_as_data": false
+   },
+   "Staged Broker Order Tickets": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": false,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": true,
+    "prints_scaler_1_0_default": false,
+    "default_printed_as_data": true
+   },
+   "Batch 1": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": false,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": true,
+    "prints_scaler_1_0_default": false,
+    "default_printed_as_data": true
+   },
+   "Risk budget line": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": true,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": false,
+    "prints_scaler_1_0_default": false,
+    "default_printed_as_data": true
+   },
+   "Confidence line": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": true,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": false,
+    "prints_scaler_1_0_default": false,
+    "default_printed_as_data": true
+   },
+   "Breadth line": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": true,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": false,
+    "prints_scaler_1_0_default": false,
+    "default_printed_as_data": true
+   },
+   "Regime line": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": true,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": false,
+    "prints_scaler_1_0_default": true,
+    "default_printed_as_data": true
+   },
+   "risk_scaler token": {
+    "digest_changed": true,
+    "says_missing_explicitly": false,
+    "prints_NA_default": false,
+    "prints_none_flagged_default": false,
+    "prints_no_capital_release_default": false,
+    "prints_scaler_1_0_default": true,
+    "default_printed_as_data": true
+   }
+  },
+  "empty_report_digest_chars": 457,
+  "empty_report_prints_defaults": {
+   "NA_count": 4,
+   "none_flagged": true,
+   "no_capital": true,
+   "scaler_1_0": true
+  },
+  "sender_overlap": {
+   "export_telegram": {
+    "parse_mode": [
+     "Markdown"
+    ],
+    "env_vars": [
+     "TELEGRAM_BOT_TOKEN",
+     "TELEGRAM_CHAT_ID",
+     "TELEGRAM_THREAD_ID"
+    ],
+    "callers": [
+     "ipos/alerts/sender.py",
+     "ipos/export/telegram.py"
+    ],
+    "tests": []
+   },
+   "alerts_sender": {
+    "parse_mode": [
+     "Markdown"
+    ],
+    "env_vars": [
+     "TELEGRAM_BOT_TOKEN",
+     "TELEGRAM_CHAT_ID",
+     "TELEGRAM_THREAD_ID"
+    ],
+    "callers": [
+     "ipos/alerts/digest.py",
+     "tests/alerts/test_digest.py",
+     "tests/alerts/test_ops.py",
+     "tests/alerts/test_run17a.py",
+     "tests/alerts/test_run17b.py"
+    ],
+    "docstring_line1_3": [
+     "\"\"\"Thin Telegram Bot API sender of the alert image (R1 F13).",
+     "",
+     "Same call as `ipos.export.telegram.send_telegram_message` (sendMessage, Markdown, link preview off, optional thread id),"
+    ]
+   },
+   "functions_identical_body": false,
+   "body_normalized_equal": false
+  },
+  "D2_cited_lines": {
+   "orchestration/chart-alerts-runs/runs-out/RUN-04.md:60": "DRY_RUN: not sent (TELEGRAM_BOT_TOKEN is empty); 1 events stay unsent and go out with the first real send.",
+   "05_blueprint/specs/chart-alerts/digest-sender.md:132": "| T-DIGEST-09 | R-DIGEST-01, 05 | real send (critical path O3) | owner reads the message; trigger again | one message on the phone; second trigger sends nothing | n/a |"
+  },
+  "D2_grep_hits_orchestration": [
+   [
+    "orchestration/chart-alerts-runs/README.md",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-01.20261209-183430.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-02.20261209-184824.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-03b.20261209-185535.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-03c.20261209-190603.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.20261209-191730.goose.json",
+    "message_id"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.20261209-191730.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.20261209-191730.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.prompt.md",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-05.20261209-193347.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-05.20261209-193347.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-06.20261209-194623.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-07.20261209-200943.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-07.20261209-200943.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-08.20261209-200559.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.20261209-232018.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.20261209-232018.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.prompt.md",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.prompt.md",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09b.20261209-232815.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-10a.20261209-234235.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-10b.20261209-235947.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-10c.20261210-003807.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-11.20261210-113357.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-11.20261210-113357.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-11b.20261210-114659.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-12.20261209-234458.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-12.20261209-234458.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-12.prompt.md",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-13.20261210-011208.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-13.20261210-011208.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-14.20261209-234527.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-15-W1.20261210-114841.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-15-W1.20261210-114841.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17a.20261210-103815.goose.json",
+    "message_id"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17a.20261210-103815.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17a.20261210-103815.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17b.20261210-110447.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-19.20261210-120600.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-V2.20261209-183814.goose.json",
+    "message_id"
+   ]
+  ],
+  "D2_hits_excluding_spec_review": [
+   [
+    "orchestration/chart-alerts-runs/README.md",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-01.20261209-183430.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-02.20261209-184824.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-03b.20261209-185535.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-03c.20261209-190603.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.20261209-191730.goose.json",
+    "message_id"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.20261209-191730.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.20261209-191730.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-04.prompt.md",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-05.20261209-193347.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-05.20261209-193347.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-06.20261209-194623.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-07.20261209-200943.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-07.20261209-200943.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-08.20261209-200559.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.20261209-232018.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.20261209-232018.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.prompt.md",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09.prompt.md",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-09b.20261209-232815.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-10a.20261209-234235.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-10b.20261209-235947.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-10c.20261210-003807.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-11.20261210-113357.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-11.20261210-113357.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-11b.20261210-114659.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-12.20261209-234458.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-12.20261209-234458.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-12.prompt.md",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-13.20261210-011208.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-13.20261210-011208.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-14.20261209-234527.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-15-W1.20261210-114841.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-15-W1.20261210-114841.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17a.20261210-103815.goose.json",
+    "message_id"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17a.20261210-103815.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17a.20261210-103815.goose.json",
+    "real send"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-17b.20261210-110447.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-19.20261210-120600.goose.json",
+    "SENT"
+   ],
+   [
+    "orchestration/chart-alerts-runs/RUN-V2.20261209-183814.goose.json",
+    "message_id"
+   ]
+  ],
+  "log_files_mentioning_telegram_sendMessage_ok": []
+ },
+ "karakeep": {
+  "count_all_excl_sources_and_two_dirs": 112,
+  "count_excl_spec_review_outputs": 107,
+  "count_excl_orchestration_spec_review_and_chart_runs": 107,
+  "by_top_dir": {
+   ".agents": 37,
+   "(root)": 20,
+   "orchestration": 15,
+   "06_modular_pipeline_alignment": 14,
+   "ExternalAddonsResearch": 7,
+   "05_blueprint": 5,
+   "00_runbook": 3,
+   "docs": 3,
+   "Transcript2Knowledge": 2,
+   "ipos": 2,
+   "07_NewPipelineAnalysis": 1,
+   "Portfolio Status Quo": 1,
+   "implementation-runs": 1,
+   "tests": 1
+  },
+  "code_and_tests_py": [
+   "ExternalAddonsResearch/prompts/split_prompts.py",
+   "ipos/etl/karakeep.py",
+   "ipos/report/html.py",
+   "orchestration/spec-review/P0-CHECK/p0_check.py",
+   "tests/test_karakeep_adapter.py"
+  ],
+  "ps1_toml_yaml": [
+   "orchestration/state.yaml",
+   "orchestration/work/RI-01.yaml",
+   "orchestration/work/RI-04.yaml",
+   "orchestration/work/RI-05.yaml",
+   "orchestration/work/RI-08.yaml",
+   "orchestration/work/RI-09.yaml",
+   "orchestration/work/RI-10.yaml",
+   "orchestration/work/RI-11.yaml"
+  ],
+  "exists": {
+   "ipos/etl/karakeep.py": true,
+   "tests/test_karakeep_adapter.py": true,
+   "tests/test_karakeep_ingest.py": false,
+   "ROADMAP_FUTURE_STEPS.md": false,
+   "05_blueprint/decisions/ADR-003_RETIREMENT_OF_KARAKEEP_AND_EVALUATION_OF_ACTIVEPIECES.md": true
+  },
+  "docling_trafilatura_hits_code_and_pyproject": [],
+  "docling_trafilatura_hits_any_text_excl_research": [
+   "orchestration/state.yaml",
+   "orchestration/spec-review/P0-CHECK/p0_check.py"
+  ],
+  "karakeep_in_pyproject_or_state": {
+   "pyproject.toml": false,
+   "PROJECT_STATE.md": true,
+   "orchestration/state.yaml": true
+  },
+  "agents_md_names_karakeep": true,
+  "research_intake_scripts": [
+   "scripts/fetch_research_emails.py",
+   "scripts/fetch_research_emails.py"
+  ]
+ },
+ "misc": {
+  "registry_120_referenced_by_files": [
+   "AGENTS.md",
+   "CURRENT_IPOS_GAP_MAP.md",
+   "HANDOVER_INITIAL_PLAN_CONTROL.md",
+   "HANDOVER_SPEC_REVIEW_CONTINUATION_2026-12-07.md",
+   "HANDOVER_STAGE_IMPLEMENTATION.md",
+   "HANDOVER_TARGET_PRODUCT_EXECUTION_2026-09-24.md",
+   "PROJECT_STATE.md",
+   "06_modular_pipeline_alignment/ROADMAP_FUTURE_STEPS.md",
+   "scripts/promote_registry.py",
+   ".agents/orchestrator_1/PROJECT.md",
+   ".agents/teamwork_preview_explorer_survey_1/BRIEFING.md",
+   ".agents/teamwork_preview_explorer_survey_1/DISPATCH.md",
+   ".agents/teamwork_preview_explorer_survey_1/handoff.md",
+   ".agents/teamwork_preview_explorer_survey_1/progress.md",
+   ".agents/teamwork_preview_explorer_survey_1/survey_world1_report.md",
+   ".agents/teamwork_preview_explorer_survey_3/handoff.md",
+   ".agents/teamwork_preview_explorer_survey_3/survey_world3_report.md",
+   ".agents/teamwork_preview_reviewer_2/handoff.md",
+   ".agents/teamwork_preview_reviewer_2/review_r3_r4.md",
+   "05_blueprint/research/2026-12-07-chart-level-alerting/findings/B2_playbook_conditions_and_critical_path_spec.md",
+   "05_blueprint/research/2026-12-07-chart-level-alerting/findings/I1_indicator_tracking_design.md",
+   "05_blueprint/specs/chart-alerts/indicator-and-macro-tracking.md",
+   "06_modular_pipeline_alignment/audit/02_orchestrator_project_plan.md",
+   "06_modular_pipeline_alignment/reviews/02_review_wf07_rules.md",
+   "06_modular_pipeline_alignment/spec/04_CONSOLIDATED_PIPELINE_ALIGNMENT.md",
+   "06_modular_pipeline_alignment/surveys/01_survey_world1_rebuild_pipeline.md",
+   "06_modular_pipeline_alignment/surveys/03_survey_world3_legacy_masterplan.md",
+   "docs/architecture/04_CONSOLIDATED_PIPELINE_ALIGNMENT.md",
+   "orchestration/chart-alerts-runs/_system_append.generated.md"
+  ],
+  "ipos_modules_referencing_registry_120": [],
+  "classify_history_consumers": [
+   "tests/test_ohlc_regime.py",
+   "tests/test_regime.py",
+   "ipos/aggregate/regime.py",
+   "ipos/backtest/engine.py",
+   "ipos/alerts/rules/derive.py",
+   "tests/alerts/test_rules_wave3.py"
+  ],
+  "classify_from_db_consumers": [
+   "ipos/replay.py",
+   "ipos/run.py",
+   "tests/conftest.py",
+   "tests/test_ohlc_regime.py",
+   "ipos/aggregate/regime.py"
+  ],
+  "regime_py_lines_ohlc_fallback": [
+   262,
+   263,
+   267,
+   273
+  ],
+  "derive_py_lines": [
+   15,
+   223,
+   231,
+   252
+  ],
+  "derive_py_passes_highs_lows": true,
+  "ledger_scratch_script_exists": true,
+  "ledger_mentions_scratch_path": true,
+  "h7_paths_named": {
+   "05_blueprint/decisions/ADR-003_RETIREMENT_OF_KARAKEEP_AND_EVALUATION_OF_ACTIVEPIECES.md": true,
+   "05_blueprint/specs/COMPONENT_LEDGER.md": true,
+   "05_blueprint/specs/advisor-rule-engine.md": true,
+   "05_blueprint/specs/backtester.md": true,
+   "05_blueprint/specs/telegram-digest.md": true,
+   "configs/registry.yaml": true,
+   "configs/registry_120.yaml": true,
+   "data/exports/snapshots/2026-12-04/snapshot.json": true,
+   "data/warehouse.duckdb": true,
+   "ipos/advisor/rule_engine.py": true,
+   "ipos/backtest/engine.py": true,
+   "ipos/etl/karakeep.py": true,
+   "ipos/export/telegram.py": true,
+   "ipos/run.py": true,
+   "tests/test_karakeep_adapter.py": true
+  },
+  "h7_missing": [],
+  "h7_snapshot_dir_exists": true,
+  "handover_run_py_call_site_exists": true,
+  "run_py_has_aggregate_step_text": [
+   4,
+   23,
+   24,
+   25,
+   26,
+   149,
+   151,
+   152
+  ]
+ },
+ "extra": {
+  "weeks_prod_vs_fact_weekly_over_0p5pct": [
+   {
+    "prod_week_monday": "2023-04-03",
+    "diff_pct": -23.48
+   },
+   {
+    "prod_week_monday": "2024-03-25",
+    "diff_pct": -15.9
+   },
+   {
+    "prod_week_monday": "2025-04-14",
+    "diff_pct": -1.51
+   },
+   {
+    "prod_week_monday": "2025-06-30",
+    "diff_pct": 37.04
+   },
+   {
+    "prod_week_monday": "2026-03-30",
+    "diff_pct": 23.45
+   },
+   {
+    "prod_week_monday": "2026-06-15",
+    "diff_pct": 39.2
+   },
+   {
+    "prod_week_monday": "2026-06-29",
+    "diff_pct": 40.67
+   }
+  ],
+  "fact_weekly_spx_weekday_counts": {
+   "5": 2971
+  },
+  "fact_weekly_spx_vintage_by_year_of_7_rows": [
+   [
+    "2023-04-07",
+    "SPX@2026-10-02"
+   ],
+   [
+    "2024-03-29",
+    "SPX@2026-10-02"
+   ],
+   [
+    "2025-04-18",
+    "SPX@2026-10-02"
+   ],
+   [
+    "2025-07-04",
+    "SPX@2026-10-02"
+   ],
+   [
+    "2026-04-03",
+    "SPX@2026-10-02"
+   ],
+   [
+    "2026-06-19",
+    "SPX@2026-10-02"
+   ],
+   [
+    "2026-07-03",
+    "SPX@2026-10-02"
+   ]
+  ],
+  "worst3_weekly_returns_fallback": [
+   {
+    "week_end": "2026-07-03",
+    "ret_pct": -27.66
+   },
+   {
+    "week_end": "2026-06-19",
+    "ret_pct": -27.49
+   },
+   {
+    "week_end": "2025-07-04",
+    "ret_pct": -25.77
+   }
+  ],
+  "worst3_weekly_returns_prod": [
+   {
+    "week_end": "2008-10-06",
+    "ret_pct": -18.2
+   },
+   {
+    "week_end": "2020-03-16",
+    "ret_pct": -14.98
+   },
+   {
+    "week_end": "1987-10-19",
+    "ret_pct": -12.2
+   }
+  ],
+  "missing_ids_in_120_needs_verification_true": 22,
+  "missing_ids_in_120_source_types": {
+   "stooq": 3,
+   "fred": 26,
+   "dbnomics": 5,
+   "manual_csv": 20,
+   "yahoo": 5
+  },
+  "missing_ids_in_120_with_any_row_in_fact_weekly_or_observation": [],
+  "promote_default_38_ids_in_neededset": [
+   "AUDUSD",
+   "CCC_OAS",
+   "CP_SPREAD_3M",
+   "DFII10",
+   "DGS2",
+   "DGS30",
+   "DX_Y",
+   "EEM",
+   "EM_HY_OAS",
+   "EU_HY_OAS",
+   "GBPUSD",
+   "NIKKEI",
+   "NYSE_ADV_DEC_50DMA",
+   "PUTCALL_CBOE",
+   "SOFR",
+   "SPX_200DMA_BREADTH",
+   "SPX_RISK_PREMIUM_ERP",
+   "SPX_TURNOVER",
+   "T10YIE",
+   "T5YIE",
+   "TED_SPREAD",
+   "TERM_VIX",
+   "USDJPY"
+  ],
+  "promote_default_38_first3_last3": [
+   "DJIA",
+   "VXV",
+   "TERM_VIX",
+   "GBPUSD",
+   "AUDUSD",
+   "DX_Y"
+  ],
+  "stale_indicator_ids": [
+   "DFF",
+   "DTWEXBGS",
+   "HY_OAS",
+   "ICSA",
+   "IG_OAS",
+   "NFCI",
+   "UMCSENT",
+   "WALCL",
+   "WRESBAL"
+  ],
+  "R092_source_line": [
+   "# --- Rulebook 6: Positioning (COT) (R079-R092) ------------------------------",
+   "# NOTE: COT rules are generated explicitly to keep stable IDs R079-R092."
+  ],
+  "R092_block": "_rule(\"R092\", \"Positioning data stale/unavailable this week\", \"POSITIONING\", \"low\", lambda s: all(s.ind(i) is None for i in (\"COT_SPX_COMM\", \"COT_SPX_SPEC\", \"COT_CRUDE_SPEC\"))) ",
+  "report_md_hash_after_date_mask": {
+   "2026-07-17": "98a44180a1",
+   "2026-07-24": "39d0cea469",
+   "2026-09-25": "32d27c4ec4",
+   "2026-10-02": "770b248431",
+   "2026-10-09": "fe6d0f9bc7",
+   "2026-10-23": "2408ba9dfc",
+   "2026-10-30": "9ccace8ebc",
+   "2026-11-06": "5e04a82a4f",
+   "2026-11-13": "d4416d9b16",
+   "2026-11-20": "014acacf84",
+   "2026-11-27": "553b16eba9",
+   "2026-12-04": "5b284aa360"
+  },
+  "reports_distinct_after_mask": 12,
+  "h7_extra_paths": {
+   "ROADMAP_FUTURE_STEPS.md": false,
+   "06_modular_pipeline_alignment/ROADMAP_FUTURE_STEPS.md": true,
+   ".env.example": true,
+   "data/exports/snapshots/2026-12-04/report.html": true,
+   "okf_validator.py": false,
+   "05_blueprint/okf_validator.py": false,
+   "scripts/okf_validator.py": false
+  },
+  "okf_validator_found": [],
+  "m07_plan_files": [],
+  "roadmap_step1_karakeep_lines": [
+   "| **WSL2 Docker Infrastructure** | WSL2 Ubuntu 26.04 (\"Apex\") | **100% OPERATIONAL & VERIFIED**<br>Single dockerd engine, shared PostgreSQL (`ki-basis-shared-po",
+   "| **Qualitative Evidence Ingest** | Windows 11 Native (`.venv`) | **OPERATIONAL VIA DROP FOLDER**<br>Ingests WhisperX transcripts and PDFs from `data/inbox/rese",
+   "### Step 1: Live Karakeep REST / MCP Sync (Priority: HIGH)"
+  ],
+  "agents_md_karakeep_lines": [
+   "- Infrastructure Sovereignty & Single Edge Security: IPOS code, policies, and investment logic remain 100% sovereign and local. Supporting container services (Karakeep, Activepieces) run in a unified,"
+  ],
+  "engine_docstring_close_only_claim": [
+   "benchmark using the SAME close-only classifier as production"
+  ],
+  "regime_docstring_close_only_claim": [
+   "**Close-only MVP.** The module spec computes features from weekly OHLC bars",
+   "high overlap = choppy, the close-only analogue of \"highs/lows overlap\"."
+  ],
+  "engine_alignment_context": [
+   "acc = regime_accuracy_walk_forward(closes, highs, lows, horizon=horizon)",
+   "",
+   "budgets, _ = risk_budget_series(closes, highs, lows, floor=floor)",
+   "scaled = simulate_scaled(rets, budgets[1:])       # budget known at t applies to t->t+1",
+   "",
+   "static_m = compute_metrics(rets, rf_weekly)"
+  ],
+  "simulate_scaled_doc": "Apply weekly risk budgets to returns (aligned: budget[t] on ret[t]).",
+  "risk_budget_series_doc_first_lines": [
+   "Walk-forward regime risk budgets: budget[t] applied to the return from",
+   "t -> t+1 (no look-ahead: the classifier only sees data <= t)."
+  ],
+  "run_py_key_lines": [
+   [
+    1,
+    "\"\"\"Stage runner for the weekly pipeline, with structured ``run_log`` history"
+   ],
+   [
+    26,
+    "from ipos.aggregate.regime import classify_from_db"
+   ],
+   [
+    34,
+    "from ipos.export.report import write_report"
+   ],
+   [
+    67,
+    "INSERT OR REPLACE INTO run_log"
+   ],
+   [
+    75,
+    "def run_weekly("
+   ],
+   [
+    141,
+    "regime = classify_from_db(con, REGIME_BENCHMARK, aod)"
+   ],
+   [
+    367,
+    "paths[\"report\"] = write_report(snap, aod)"
+   ]
+  ],
+  "D2_message_id_SENT_contexts": [
+   [
+    "RUN-04.20261209-191730.goose.json",
+    "message_id",
+    "n(self_):\\n                return {\\\"ok\\\": step < 400, \\\"result\\\": {\\\"message_id\\\": 1}}\\n\\n        return Resp()\\n\\n\\n@pytest.fixture\\ndef http(monkey"
+   ],
+   [
+    "RUN-04.20261209-191730.goose.json",
+    "SENT",
+    "C | clock | sample missing |\\n| `terminal_state` | text | `RUNNING`, `SENT`, `SUPPRESSED`, `DEGRADED`, `SKIPPED` | table below | `SENT` |\\n| `ex"
+   ],
+   [
+    "RUN-04.20261209-191730.goose.json",
+    "SENT",
+    "UNNING`, `SENT`, `SUPPRESSED`, `DEGRADED`, `SKIPPED` | table below | `SENT` |\\n| `exchanges_due` | text[] | calendar codes | R-OPS-03 | `{XETR,X"
+   ],
+   [
+    "RUN-04.20261209-191730.goose.json",
+    "SENT",
+    "nt | sample missing |\\n\\n| Terminal state | Set when |\\n|---|---|\\n| `SENT` | at least one part accepted and `failure_ids` empty |\\n| `DEGRADED`"
+   ]
+  ],
+  "D2_files_with_delivered_or_real_send_done": []
+ },
+ "extra2": {
+  "posture_with_no_rules": {
+   "posture": "NEUTRAL",
+   "net_tilt": 0.1337,
+   "confidence": 69.09
+  },
+  "posture_with_all_rules": {
+   "posture": "HEDGED",
+   "net_tilt": -0.1393,
+   "confidence": 59.09
+  },
+  "high_severity_fired_ids": [
+   "R003",
+   "R038",
+   "R064"
+  ],
+  "rules_restored_n": 126,
+  "true_recall_by_realized_fallback": {
+   "TRENDY": 9.0,
+   "CHOPPY": 61.16,
+   "MOMENTUM": 0.32
+  },
+  "engine_by_regime_recall_is_precision_fallback": {
+   "CHOPPY": 30.8,
+   "MOMENTUM": 40.0,
+   "TRENDY": 33.0,
+   "UNCERTAIN": 0.0
+  },
+  "engine_reported_by_regime_recall_fallback": {
+   "UNCERTAIN": 0.0,
+   "CHOPPY": 30.8,
+   "TRENDY": 33.0,
+   "MOMENTUM": 40.0
+  },
+  "true_recall_by_realized_prod": {
+   "TRENDY": 9.31,
+   "CHOPPY": 59.78,
+   "MOMENTUM": 0.32
+  },
+  "engine_by_regime_recall_is_precision_prod": {
+   "CHOPPY": 30.46,
+   "MOMENTUM": 50.0,
+   "TRENDY": 32.09,
+   "UNCERTAIN": 0.0
+  },
+  "engine_reported_by_regime_recall_prod": {
+   "UNCERTAIN": 0.0,
+   "CHOPPY": 30.46,
+   "TRENDY": 32.09,
+   "MOMENTUM": 50.0
+  },
+  "rules_jsonl_n": 126,
+  "rules_jsonl_keys": [
+   "applies_to",
+   "failure_modes",
+   "id",
+   "if",
+   "needs_verification",
+   "page_refs",
+   "rationale",
+   "scope",
+   "then"
+  ],
+  "rules_jsonl_id_style_sample": [
+   "rule_primary_trend_sets_strategic_bias",
+   "rule_secondary_trend_is_signal_layer",
+   "rule_tertiary_trend_is_execution_layer"
+  ],
+  "rules_jsonl_ids_matching_R_number": 0,
+  "advisor_rule_ids_found_in_rules_jsonl": 0,
+  "advisor_rule_names_found_in_rules_jsonl": 0,
+  "rules_jsonl_scopes": {
+   "process": 57,
+   "module": 23,
+   "portfolio": 27,
+   "indicator": 19
+  },
+  "rules_jsonl_with_page_refs": 126,
+  "rules_jsonl_needs_verification_true": 30,
+  "process_jsonl_n": 44,
+  "advisor_other_files_citing_rule_ids": [
+   "06_modular_pipeline_alignment/spec/04_CONSOLIDATED_PIPELINE_ALIGNMENT.md",
+   "06_modular_pipeline_alignment/surveys/03_survey_world3_legacy_masterplan.md",
+   "docs/architecture/04_CONSOLIDATED_PIPELINE_ALIGNMENT.md"
+  ],
+  "sender_function_diff_lines": [
+   "-def send_telegram_message(",
+   "-text: str,",
+   "-bot_token: str | None = None,",
+   "-chat_id: str | None = None,",
+   "-thread_id: str | int | None = None,",
+   "-api_url: str = DEFAULT_TELEGRAM_API_URL,",
+   "-timeout: float = 10.0,",
+   "-) -> dict[str, Any]:",
+   "-\"\"\"Dispatch text message to Telegram Bot API.\"\"\"",
+   "+def send_telegram_message(text: str, bot_token: str | None = None, chat_id: str | None = None,"
+  ],
+  "karakeep_files_added_by_spec_review_work": [
+   "orchestration/spec-review/P0-CHECK/P0-CHECK.md",
+   "orchestration/spec-review/P0-CHECK/p0_check.py",
+   "orchestration/spec-review/README.md",
+   "orchestration/spec-review/phase0/ACCEPTANCE_CARDS.md",
+   "orchestration/spec-review/phase0/DRIFT_AUDIT.md"
+  ],
+  "karakeep_count_without_agents_dir": 70,
+  "karakeep_live_rule_files": [
+   "AGENTS.md",
+   "PROJECT_STATE.md",
+   "orchestration/state.yaml"
+  ],
+  "intake_dirs_exist": {
+   "data/inbox": true,
+   "data/inbox/research": true,
+   "ipos/evidence": true
+  },
+  "handover_lean_docling_exists": true,
+  "okf_validator_in_repo": false
+ }
+}

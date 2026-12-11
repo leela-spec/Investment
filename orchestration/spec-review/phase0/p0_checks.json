@@ -1,0 +1,153 @@
+{
+  "run_utc": "2026-12-10T14:27:54+00:00",
+  "python": "3.12.13",
+  "backtest": {
+    "fact_weekly_columns": [
+      "series_id",
+      "as_of_date",
+      "value",
+      "vintage_id",
+      "obs_date",
+      "ingested_at"
+    ],
+    "spx_like_series": [
+      "SPX"
+    ],
+    "spx_rows_total": 2971,
+    "spx_rows_synthetic": 0,
+    "spx_rows_real": 2971,
+    "spx_real_span": [
+      "1970-01-02",
+      "2026-12-04"
+    ],
+    "spx_real_duplicate_dates": 0,
+    "spx_vintage_prefix_counts": [
+      [
+        "SPX@2026-12-04",
+        2964
+      ],
+      [
+        "SPX@2026-10-02",
+        7
+      ]
+    ],
+    "run_backtest_signature": "(dates: 'list[str]', closes: 'list[float]', highs: 'list[float] | None' = None, lows: 'list[float] | None' = None, benchmark: 'str' = 'SPX', horizon: 'int' = 8, floor: 'float' = 0.15, rf_weekly: 'float' = 0.0) -> 'BacktestReport'",
+    "rerun_default_params_no_highs_lows": {
+      "accuracy_pct": 22.86,
+      "n_evaluated": 1999,
+      "ambiguous": 940,
+      "static_max_dd_pct": -56.2441,
+      "scaled_max_dd_pct": -34.7617,
+      "suppression_pct": 38.19,
+      "avg_risk_budget": 0.5214,
+      "time_in_market_pct": 99.53,
+      "static_total_return_pct": 7746.3116,
+      "scaled_total_return_pct": 1196.7106
+    }
+  },
+  "advisor": {
+    "snapshot_keys": [
+      "action_matrix",
+      "action_watch_register",
+      "as_of",
+      "breadth",
+      "budget_attribution",
+      "contradictions",
+      "data_quality",
+      "events",
+      "flags",
+      "indicators",
+      "macro_portfolio_decision",
+      "modules",
+      "overall",
+      "playbook_selection",
+      "portfolio",
+      "regime",
+      "riskfolio",
+      "schema_version",
+      "scoring_version",
+      "staged_orders",
+      "top_movers"
+    ],
+    "snapshot_indicator_count": 22,
+    "rule_ids_in_source": 126,
+    "rules_registered": 126,
+    "lambda_true_count": 37,
+    "risk_scaler_defs": [
+      "ipos/aggregate/regime.py:25",
+      "ipos/advisor/rule_engine.py:43"
+    ],
+    "spread_rules_in_source": 5,
+    "spread_empty": {
+      "posture": "HEDGED",
+      "confidence": 59.09,
+      "fired": 7,
+      "skipped": 79
+    },
+    "spread_99_all_modules": {
+      "posture": "HEDGED",
+      "confidence": 59.09,
+      "fired": 12,
+      "skipped": 79
+    },
+    "rules_fired_only_when_spread_supplied": [
+      "R013",
+      "R036",
+      "R046",
+      "R063",
+      "R077"
+    ],
+    "registry_yaml_id_lines": 0,
+    "registry_120_yaml_id_lines": 0,
+    "ipos_modules_referencing_registry_120": [],
+    "report_stance_lines": [
+      "- **Risk budget:** 26.9 / 100 (base 53.8 × regime scaler 0.5)",
+      "- **Confidence:** 69.1 / 100",
+      "- **Regime:** CHOPPY (confidence 55, risk_scaler 0.5)"
+    ]
+  },
+  "telegram": {
+    "per_report": {
+      "2026-11-20": {
+        "chars": 2042,
+        "ticket_lines": 15,
+        "has_cash_or_value_tokens": true,
+        "missing_markers": [],
+        "headers": [
+          "🏛️ *IPOS Weekly Executive Digest — 2026-11-20*",
+          "📊 *Executive Macro Stance & Regime*",
+          "⚡ *Active Contradictions*",
+          "📋 *Priority Batch 1 Order Tickets (Capital Release)*",
+          "🔒 *Sovereign Execution Gate:* Manual portal entry only; zero"
+        ]
+      },
+      "2026-11-27": {
+        "chars": 2042,
+        "ticket_lines": 15,
+        "has_cash_or_value_tokens": true,
+        "missing_markers": [],
+        "headers": [
+          "🏛️ *IPOS Weekly Executive Digest — 2026-11-27*",
+          "📊 *Executive Macro Stance & Regime*",
+          "⚡ *Active Contradictions*",
+          "📋 *Priority Batch 1 Order Tickets (Capital Release)*",
+          "🔒 *Sovereign Execution Gate:* Manual portal entry only; zero"
+        ]
+      },
+      "2026-12-04": {
+        "chars": 2116,
+        "ticket_lines": 15,
+        "has_cash_or_value_tokens": true,
+        "missing_markers": [],
+        "headers": [
+          "🏛️ *IPOS Weekly Executive Digest — 2026-12-04*",
+          "📊 *Executive Macro Stance & Regime*",
+          "⚡ *Active Contradictions*",
+          "📋 *Priority Batch 1 Order Tickets (Capital Release)*",
+          "🔒 *Sovereign Execution Gate:* Manual portal entry only; zero"
+        ]
+      }
+    },
+    "dispatch_signature": "(as_of: 'dt.date | str | None' = None, report_path: 'Path | None' = None, dry_run: 'bool' = False, bot_token: 'str | None' = None, chat_id: 'str | None' = None, thread_id: 'str | int | None' = None, api_url: 'str' = 'https://api.telegram.org') -> 'dict[str, Any]'"
+  }
+}
