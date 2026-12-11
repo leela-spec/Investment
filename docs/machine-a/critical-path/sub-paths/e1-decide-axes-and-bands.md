@@ -26,7 +26,7 @@ status: draft
 | Output kind | Decision · needs operator |
 | What | A short entry in the decision register. |
 | In plain words | You pick where 'bad', 'neutral' and 'sound' begin on the 0 to 100 scale, and confirm time runs left to right. |
-| Files | [D3 bands page](../../../../docs/machine-a/decision-d3-bands.html)<br>[Decision register](../../../../docs/machine-a/dashboard/05-decisions.md) |
+| Files | [D3 bands page](../../../../docs/machine-a/decision-d3-bands.html)<br>[Decision register](../../../../docs/machine-a/dashboard/05-decisions.md)<br>[Owner decision sheet (all 16 open decisions)](../../../../docs/machine-a/operator/04-owner-decisions.md) |
 | Sample | Option A, cut points 40 and 60: today 1 bad / 4 neutral / 3 sound; over all weeks 31% / 33% / 36%. |
 | Operator | 1. Open the D3 bands page and look at the four options.<br>2. Reply with one line, for example: D3: A, budget own-history; D5: yes.<br>3. Check that the register shows your answer as a made decision. |
 | Done when | Your answer is recorded under Made in the register. |

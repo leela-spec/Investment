@@ -57,6 +57,7 @@ The first pass on 2026-12-10 moved nothing, because live index files still name 
 | `HANDOVER_PIPELINE_VERIFICATION_CONTINUATION_2026-12-07.md`, `HANDOVER_MACRO_CRITICAL_PATH_2026-12-07.md` | verification handovers whose Machine A part is now in [docs/machine-a/findings.md](docs/machine-a/findings.md) | confirm with the owner; keep the B and C parts until those are done |
 | `HANDOVER_MARKET_ASSESSMENT_TO_REPORT.md` | no live link, but it explains how the weekly assessment works; check whether the Machine A spec replaces it | ASK |
 | `HANDOVER_TARGET_PRODUCT_EXECUTION_2026-09-24.md` | oldest handover, linked from `HANDOVER.md` | read and decide |
+| `HANDOVER_MACHINE_A_CONTINUATION_2026-12-10.md` | status `superseded` since 2026-12-11; replaced by `HANDOVER_MACHINE_A_CONTINUATION_2026-12-11.md` | move with `git mv` only after the live links to it (critical path, operator docs, dashboard bundle, Machine B handover) point to the new file |
 | `HANDOVER_INITIAL_PLAN_CONTROL.md` | the critical-path handover proposes a banner, not an archive (its question Q7) | keep; do not archive |
 | Root files `For next chat.md`, `Everything from this chat.md` | `PROJECT_STATE.md` says it supersedes `For next chat.md` | candidates |
 | Root files `IPOS Blueprint.md`, `IPOS Blueprint Update.md`, `Automated Investment Playbook.md`, `DR Finance Update through elephant in the room.md` | early plans; a sub-agent found `IPOS Blueprint.md` and `Automated Investment Playbook.md` identical | compare with `fc` or `git diff --no-index`; keep one |

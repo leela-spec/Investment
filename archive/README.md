@@ -22,6 +22,7 @@ All files below are tracked and have no uncommitted change. "Live link" means AG
 | HANDOVER_INFRASTRUCTURE_ARCHITECTURE.okf.md | Live link from AGENTS.md; marked canonical |
 | HANDOVER_INITIAL_PLAN_CONTROL.md | Live link from AGENTS.md and PROJECT_STATE.md |
 | HANDOVER_LEAN_RESEARCH_INTAKE_DOCLING.md | Live link from PROJECT_STATE.md; committed 2026-12-07 |
+| HANDOVER_MACHINE_A_CONTINUATION_2026-12-10.md | SUPERSEDED on 2026-12-11 by HANDOVER_MACHINE_A_CONTINUATION_2026-12-11.md (status line says so). Kept in place, not moved: the owner asked for it to stay on disk; operating files still link to its name. Candidate for the archive task once those links point to the new file |
 | HANDOVER_MACRO_CRITICAL_PATH_2026-12-07.md | Dated 2026-12-07, so active |
 | HANDOVER_MARKET_ASSESSMENT_TO_REPORT.md | AMBIGUOUS, owner decides. No live link, but it is an explanation of how the market assessment works, not a finished task, and nothing replaces it. Last committed 2026-12-07 |
 | HANDOVER_OPENPROJECT_IPOS_DEPENDENCY_MAPPING.md | Live link from PROJECT_STATE.md. Its own status says executed, but it is still referenced |

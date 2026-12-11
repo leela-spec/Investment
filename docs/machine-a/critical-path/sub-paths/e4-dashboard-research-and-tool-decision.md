@@ -26,9 +26,9 @@ status: draft
 | Output kind | Decision · needs operator |
 | What | A memo of at most 6 pages and a decision entry (D4). |
 | In plain words | A deep research tool reads the prompt pack and tells you how established indices show many indicators over time, and which free tool to use. |
-| Files | [Prompt](../../../../docs/machine-a/research-pack/00_PROMPT.md)<br>[Upload zip](../../../../docs/machine-a/research-pack.zip)<br>[Pack file list](../../../../docs/machine-a/research-pack/README_FILES.md) |
-| Sample | Question 2 of the prompt: How do established composites aggregate indicators? Cover NFCI, the St. Louis and Kansas City stress indexes, the OFR index, OECD CLI, CNN Fear and Greed ... |
-| Operator | 1. Open your deep research tool and paste 00_PROMPT.md as the prompt.<br>2. Attach the zip file.<br>3. Save the result as a file in docs/machine-a/ and tell me its name.<br>4. Read the top-three table and pick one design (D4). |
+| Files | [Research memo (received)](../../../../docs/machine-a/dashboard-research-memo-2026-12-10.md)<br>[Owner decision sheet](../../../../docs/machine-a/operator/04-owner-decisions.md)<br>[Prompt](../../../../docs/machine-a/research-pack/00_PROMPT.md)<br>[Upload zip](../../../../docs/machine-a/research-pack.zip) |
+| Sample | Memo top three: 1 decomposition plus 8 small multiples, 2 shared-axis overlay plus dispersion strip, 3 snapshot plus budget ribbon. Tool: ECharts top pick, Plotly runner-up. The memo recommends; D4 is not decided. |
+| Operator | 1. Open the memo and read the top-three table.<br>2. Pick one design, one tool and one scoring method, or leave D4 open (reply D4 on the owner decision sheet).<br>3. Check that the register shows your answer as a made decision. |
 | Done when | The memo file exists and D4 is recorded. |
 | Evidence | the memo and the D4 row |
 | Repository state | partly built |
@@ -43,7 +43,7 @@ All relations are proposed. No OpenProject relation was read or written (`[OP-OF
 
 ## Next action and exit criteria
 
-- Next action: Run the research (owner).
+- Next action: Owner reads the memo and answers D4 (open).
 - Exit: The research memo exists in the repository and D4 is answered.
 - Estimate: 2 days [EST], not written to OpenProject.
 

@@ -1,0 +1,2 @@
+[MA-01] goose model=claude-sonnet-5-5 max_turns=45 builtins=developer start=20261210-203038
+[MA-01] exit=0 cost_usd=0.5024 result: C:\GitDev\Investment\orchestration\machine-a-runs\MA-01.20261210-203038.goose.json

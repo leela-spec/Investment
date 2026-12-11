@@ -32,7 +32,7 @@ Start with the page, then the meta path. The step files hold the detail.
 | E8 Connect real data for the 9 placeholder series | [e8](sub-paths/e8-connect-real-data-for-the-9-placeholder.md) |
 | E9 Widen the inputs with the seminar's own indicators | [e9](sub-paths/e9-widen-the-inputs-with-the-seminar-s-own.md) |
 
-Related: [task-spec.md](../task-spec.md), [dashboard bundle](../dashboard/index.md).
+Related: [task-spec.md](../task-spec.md), [dashboard bundle](../dashboard/index.md), [operator bundle and owner decision sheet](../operator/index.md).
 
 ## Failure guards
 

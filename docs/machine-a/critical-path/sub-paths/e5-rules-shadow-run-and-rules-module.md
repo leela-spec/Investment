@@ -26,12 +26,12 @@ status: draft
 | Output kind | Draft · needs verification |
 | What | A rule_hit table with weekly history and a report module. |
 | In plain words | Every week you see which seminar rules are active, how strong the danger is, and how many rules could not be checked. |
-| Files | [Module design](../../../../docs/machine-a/dashboard/07-rules-view.md)<br>[Picture](../../../../docs/machine-a/playbook-value.html)<br>[Plan](../../../../docs/machine-a/playbook-integration-plan.md) |
-| Sample | 2026-12-04 shadow run: 126 rules, 9 fired, 38 false, 79 not evaluated; R038 HY spreads widening (high), R064 strong USD and stressed credit (high). |
-| Operator | 1. Open the rules module for one week.<br>2. Read the fired rules and say which make sense (D2: annotate or replace).<br>3. Confirm the severity weights (D6). |
+| Files | [Shadow hit history builder](../../../../ipos/history/rules.py)<br>[Shadow hit tests](../../../../tests/test_machine_a_rules_history.py)<br>[Hits per rule and week (local, git-ignored)](../../../../data/exports/machine-a/history/rule_hits_history.csv)<br>[Module design](../../../../docs/machine-a/dashboard/07-rules-view.md)<br>[Picture](../../../../docs/machine-a/playbook-value.html)<br>[Plan](../../../../docs/machine-a/playbook-integration-plan.md) |
+| Sample | Shadow hits stored for 240 weeks; 39 rules fired at least once. 2026-12-04 check: 126 rules, 9 fired, 38 false, 79 not evaluated. R092 is shown as a data gap, not a market hit. The rules do not change any number. |
+| Operator | 1. Open panel P9 (rules over time) in the dashboard.<br>2. Read the fired rules and say which make sense (D2: annotate or replace).<br>3. Confirm the severity weights (D6). |
 | Done when | Rule hits stored for all weeks and shown with coverage. |
-| Evidence | the rule_hit table and the report module |
-| Repository state | not started |
+| Evidence | the rule hit history and the report module |
+| Repository state | partly built |
 
 ## Relations
 
@@ -45,7 +45,7 @@ All relations are proposed. No OpenProject relation was read or written (`[OP-OF
 
 ## Next action and exit criteria
 
-- Next action: Adapter from stored scores to advisor state.
+- Next action: Owner reads P9 and answers D2 and D6; the module follows.
 - Exit: A rule-hit history exists, the module is in the report, and the owner has reviewed the fired rules.
 - Estimate: 4 days [EST], not written to OpenProject.
 

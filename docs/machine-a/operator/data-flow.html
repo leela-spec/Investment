@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How a week of data and research moves through Machine A</title>
+<meta name="description" content="One picture and two walk-throughs: one Friday of market data and one research e-mail, from arrival to the dashboard panel where the owner sees it.">
+<style>
+:root{--bg:#f6f8fa;--fg:#1c2733;--mut:#566474;--card:#fff;--line:#cfd8e1;--acc:#1f5f99;--code:#e8eef4;--hd:#e3ebf3;--ink:#1c2733;--hatch:#b9c6d3}
+@media (prefers-color-scheme:dark){:root{--bg:#10161d;--fg:#dde5ed;--mut:#9aa8b6;--card:#18212b;--line:#2d3a47;--acc:#7db4e6;--code:#222e3a;--hd:#1f2b37;--ink:#dde5ed;--hatch:#3a4a5a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:.3em 0}h2{font-size:1.2rem;margin:1.8em 0 .5em;border-bottom:1px solid var(--line);padding-bottom:.2em}
+h3{font-size:1.02rem;margin:0 0 .3em}
+a{color:var(--acc)}code{background:var(--code);padding:.05em .35em;border-radius:4px;font-size:.9em;overflow-wrap:anywhere}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:.6em 0}
+.mut{color:var(--mut)}
+.fig{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px}
+.fig svg{display:block;min-width:600px;width:100%;height:auto}
+/* diagram: line style carries the status, not colour */
+svg text{fill:var(--fg);font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+svg .sm{font-size:11.5px}svg .b{font-weight:600}svg .mt{fill:var(--mut)}
+svg .box{fill:var(--card);stroke:var(--ink)}
+svg .built{stroke-width:2.6}
+svg .part{stroke-width:2;stroke-dasharray:9 4;fill:url(#hatch)}
+svg .plan{stroke-width:1.8;stroke-dasharray:2 4;fill:none}
+svg .src{fill:var(--hd);stroke:var(--ink);stroke-width:1.2}
+svg .ln{fill:none;stroke:var(--ink);stroke-width:2.2}
+svg .lnp{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:9 4}
+svg .lnx{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-dasharray:2 4}
+.pill{display:inline-block;border:1.5px solid var(--ink);border-radius:999px;padding:0 .6em;font-size:.82em;white-space:nowrap}
+.pill.p{border-style:dashed}.pill.x{border-style:dotted}
+.steps{list-style:none;counter-reset:s;padding:0}
+.steps>li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px 10px 48px;margin:.7em 0;position:relative}
+.steps>li::before{content:counter(s);position:absolute;left:12px;top:10px;width:26px;height:26px;border:2px solid var(--ink);border-radius:50%;text-align:center;font-weight:700;line-height:22px}
+.steps.r>li::before{border-style:dashed}
+dl{margin:.3em 0;display:grid;grid-template-columns:9.5em 1fr;gap:.25em .8em}
+dt{color:var(--mut);font-weight:600}dd{margin:0}
+@media (max-width:640px){dl{grid-template-columns:1fr}dt{margin-top:.4em}}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:.93rem}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--hd)}
+.tw{overflow-x:auto}
+.nums td:nth-child(n+2){text-align:right;white-space:nowrap}
+.k{display:flex;flex-wrap:wrap;gap:8px;margin:.5em 0}
+.k div{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px}
+.k b{display:block;font-size:1.25rem}
+footer{margin-top:2em;border-top:1px solid var(--line);padding-top:.6em}
+</style></head>
+<body><main>
+<h1>How a week of data and research moves through Machine A</h1>
+<p class="mut">Plain-language page for the owner. Week shown: Friday 2026-12-04, the latest stored week. Machine A reads and shows; it never buys, sells or sends an order. Public page: no holdings, amounts, e-mail text, source names or instrument names.</p>
+
+<div class="card"><b>The short version.</b> Every Friday the weekly task loads market data into a warehouse, scores 22 inputs, groups them into 8 modules and turns those into one risk budget. A history layer then recomputes every past week (240 weeks) into small CSV files, and one dashboard file draws them as panels P1 to P9. Research e-mails travel a second, shorter road: note, claim id, watch item, then the research lane P6. Today a research item is not yet linked to a module or an outcome; that part is <span class="pill x">planned</span>.</div>
+
+<h2>1. The picture</h2>
+<div class="fig">
+<svg viewBox="0 0 640 720" role="img" aria-labelledby="t d">
+<title id="t">Data flow through Machine A</title>
+<desc id="d">Market data feeds fill warehouse tables, which feed weekly scoring, eight modules, a base budget, a regime scaler and a scaled budget. Research e-mails and documents fill register files. Chart alerts sit in a separate database. A history layer reads the warehouse and the register files and feeds dashboard panels P1 to P9. Three links are planned: research to module, alert export, and watch-item life cycle.</desc>
+<defs>
+<pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--card)"/><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--hatch);stroke-width:3"/></pattern>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker>
+</defs>
+
+<!-- row 1: sources -->
+<rect class="src" x="10" y="10" width="190" height="54" rx="6"/>
+<text x="105" y="32" text-anchor="middle" class="b">Market data feeds</text><text x="105" y="50" text-anchor="middle" class="sm mt">22 series, weekly</text>
+<rect class="src" x="225" y="10" width="190" height="54" rx="6"/>
+<text x="320" y="32" text-anchor="middle" class="b">Research e-mails</text><text x="320" y="50" text-anchor="middle" class="sm mt">and documents</text>
+<rect class="src" x="440" y="10" width="190" height="54" rx="6"/>
+<text x="535" y="32" text-anchor="middle" class="b">Chart alerts</text><text x="535" y="50" text-anchor="middle" class="sm mt">line and rule events</text>
+
+<line class="ln" x1="105" y1="64" x2="105" y2="98" marker-end="url(#ah)"/>
+<line class="ln" x1="320" y1="64" x2="320" y2="98" marker-end="url(#ah)"/>
+<line class="ln" x1="535" y1="64" x2="535" y2="98" marker-end="url(#ah)"/>
+
+<!-- row 2: stores -->
+<rect class="box built" x="10" y="100" width="190" height="64" rx="6"/>
+<text x="105" y="122" text-anchor="middle" class="b">Warehouse tables</text><text x="105" y="140" text-anchor="middle" class="sm">fact_observation, fact_weekly,</text><text x="105" y="154" text-anchor="middle" class="sm">fact_feature, fact_score</text>
+<rect class="box built" x="225" y="100" width="190" height="64" rx="6"/>
+<text x="320" y="122" text-anchor="middle" class="b">Register files</text><text x="320" y="140" text-anchor="middle" class="sm">notes, watch register,</text><text x="320" y="154" text-anchor="middle" class="sm">receipts (data/inbox, data/)</text>
+<rect class="box built" x="440" y="100" width="190" height="64" rx="6"/>
+<text x="535" y="122" text-anchor="middle" class="b">Alert events</text><text x="535" y="140" text-anchor="middle" class="sm">Postgres, outside the</text><text x="535" y="154" text-anchor="middle" class="sm">warehouse</text>
+
+<!-- column 1 chain -->
+<line class="ln" x1="105" y1="164" x2="105" y2="198" marker-end="url(#ah)"/>
+<rect class="box part" x="10" y="200" width="190" height="52" rx="6"/>
+<text x="105" y="222" text-anchor="middle" class="b">Weekly scoring</text><text x="105" y="240" text-anchor="middle" class="sm">22 series to scores 0-100</text>
+<line class="lnp" x1="105" y1="252" x2="105" y2="288" marker-end="url(#ah)"/>
+<rect class="box part" x="10" y="290" width="190" height="62" rx="6"/>
+<text x="105" y="312" text-anchor="middle" class="b">8 modules</text><text x="105" y="330" text-anchor="middle" class="sm">one score each; 3 of 8 rest</text><text x="105" y="344" text-anchor="middle" class="sm">on placeholder inputs only</text>
+<line class="lnp" x1="105" y1="352" x2="105" y2="388" marker-end="url(#ah)"/>
+<rect class="box part" x="10" y="390" width="190" height="52" rx="6"/>
+<text x="105" y="412" text-anchor="middle" class="b">Base budget</text><text x="105" y="430" text-anchor="middle" class="sm">53.8 (week of 2026-12-04)</text>
+<line class="ln" x1="105" y1="442" x2="105" y2="468" marker-end="url(#ah)"/>
+<rect class="box built" x="10" y="470" width="190" height="52" rx="6"/>
+<text x="105" y="492" text-anchor="middle" class="b">Regime scaler</text><text x="105" y="510" text-anchor="middle" class="sm">CHOPPY, factor 0.50</text>
+<line class="ln" x1="105" y1="522" x2="105" y2="548" marker-end="url(#ah)"/>
+<rect class="box part" x="10" y="550" width="190" height="52" rx="6"/>
+<text x="105" y="572" text-anchor="middle" class="b">Scaled budget</text><text x="105" y="590" text-anchor="middle" class="sm">26.9 = 53.8 x 0.50</text>
+
+<!-- history layer -->
+<rect class="box built" x="225" y="290" width="405" height="64" rx="6"/>
+<text x="427" y="312" text-anchor="middle" class="b">History layer (ipos/history)</text><text x="427" y="330" text-anchor="middle" class="sm">recomputes every week into CSV files: 240 weeks of series,</text><text x="427" y="345" text-anchor="middle" class="sm">modules, budget, regime, rules; research and watch items</text>
+<line class="ln" x1="200" y1="338" x2="223" y2="338" marker-end="url(#ah)"/>
+<line class="ln" x1="400" y1="164" x2="400" y2="288" marker-end="url(#ah)"/>
+<text x="408" y="270" class="sm mt">built</text>
+
+<!-- planned: research -> module link -->
+<rect class="box plan" x="225" y="196" width="160" height="62" rx="6"/>
+<text x="305" y="217" text-anchor="middle" class="sm b">Research to module link</text><text x="305" y="233" text-anchor="middle" class="sm">planned: module, series,</text><text x="305" y="247" text-anchor="middle" class="sm">outcome (spec 03, section 2)</text>
+<line class="lnx" x1="305" y1="164" x2="305" y2="194" marker-end="url(#ah)"/>
+<polyline class="lnx" points="225,227 212,227 212,310 202,310" marker-end="url(#ah)"/>
+
+<!-- planned: alert export -->
+<rect class="box plan" x="440" y="196" width="190" height="62" rx="6"/>
+<text x="535" y="217" text-anchor="middle" class="sm b">Alert export</text><text x="535" y="233" text-anchor="middle" class="sm">planned: events into the</text><text x="535" y="247" text-anchor="middle" class="sm">warehouse (US-28, US-29)</text>
+<line class="lnx" x1="535" y1="164" x2="535" y2="194" marker-end="url(#ah)"/>
+<line class="lnx" x1="535" y1="258" x2="535" y2="288" marker-end="url(#ah)"/>
+
+<!-- dashboard -->
+<line class="ln" x1="427" y1="354" x2="427" y2="398" marker-end="url(#ah)"/>
+<rect class="box built" x="225" y="400" width="405" height="112" rx="6"/>
+<text x="427" y="422" text-anchor="middle" class="b">Dashboard: one HTML file, panels P1 to P10</text>
+<text x="427" y="444" text-anchor="middle" class="sm">P1 header  P2 budget  P3 modules</text>
+<text x="427" y="460" text-anchor="middle" class="sm">P4 divergence  P5 22-series strip</text>
+<text x="427" y="476" text-anchor="middle" class="sm">P6 research lane  P7 data trust</text>
+<text x="427" y="492" text-anchor="middle" class="sm">P8 week replay  P9 rules (shadow)</text>
+
+<!-- planned: life cycle -->
+<rect class="box plan" x="225" y="540" width="405" height="62" rx="6"/>
+<text x="427" y="562" text-anchor="middle" class="sm b">Watch-item life cycle</text><text x="427" y="578" text-anchor="middle" class="sm">planned: you close an item by hand with a date and a code (default; Q4 open);</text><text x="427" y="592" text-anchor="middle" class="sm">P6 draws opened-to-closed bars (spec 03, section 3)</text>
+<line class="lnx" x1="427" y1="540" x2="427" y2="514" marker-end="url(#ah)"/>
+
+<!-- legend -->
+<text x="10" y="632" class="sm b">Legend (line style, not colour)</text>
+<rect class="box built" x="10" y="642" width="62" height="24" rx="4"/><text x="80" y="659" class="sm">Built and running</text>
+<rect class="box part" x="200" y="642" width="62" height="24" rx="4"/><text x="270" y="659" class="sm">Partly built: 9 of 22 inputs are placeholders</text>
+<rect class="box plan" x="10" y="676" width="62" height="24" rx="4"/><text x="80" y="693" class="sm">Planned, not built (spec named in the box)</text>
+<line class="ln" x1="440" y1="654" x2="470" y2="654"/><text x="476" y="658" class="sm">solid line: built</text>
+<line class="lnp" x1="440" y1="672" x2="470" y2="672"/><text x="476" y="676" class="sm">dashed: partly built</text>
+<line class="lnx" x1="440" y1="690" x2="470" y2="690"/><text x="476" y="694" class="sm">dotted: planned</text>
+</svg>
+</div>
+<p class="mut">The diagram scrolls sideways on a phone. Text version of the same road: feeds fill the warehouse tables; weekly scoring turns 22 series into scores; 8 modules each get one score; the base budget is their weighted mean; the regime scaler multiplies it (CHOPPY: 0.50) to give the scaled budget; the history layer recomputes all weeks from the same tables and the register files; the dashboard draws the history.</p>
+
+<h3>Numbers for the week ending 2026-12-04</h3>
+<p class="mut">Read from <code>data/exports/machine-a/history/budget_history.csv</code>, <code>regime_history.csv</code> and <code>module_history.csv</code> (last row of each; local files, not in git).</p>
+<div class="k">
+<div><span class="mut">Base budget</span><b>53.8</b></div>
+<div><span class="mut">Regime scaler</span><b>0.50</b></div>
+<div><span class="mut">Scaled budget</span><b>26.9</b></div>
+<div><span class="mut">Regime</span><b>CHOPPY</b></div>
+<div><span class="mut">Module dispersion</span><b>14.3</b></div>
+</div>
+<div class="tw"><table class="nums" aria-label="Module scores, week ending 2026-12-04">
+<tr><th>Module</th><th>Score</th><th>Inputs live / total</th></tr>
+<tr><td>Commodities</td><td>71.4</td><td>3 / 3</td></tr>
+<tr><td>Credit</td><td>47.4</td><td>0 / 2 (placeholder-only)</td></tr>
+<tr><td>EquityRisk</td><td>71.2</td><td>5 / 5</td></tr>
+<tr><td>FX</td><td>41.0</td><td>1 / 2</td></tr>
+<tr><td>Fundamentals</td><td>49.4</td><td>0 / 2 (placeholder-only)</td></tr>
+<tr><td>GrowthRisk</td><td>57.5</td><td>2 / 2</td></tr>
+<tr><td>Liquidity</td><td>64.9</td><td>0 / 2 (placeholder-only)</td></tr>
+<tr><td>RatesLiquidity</td><td>28.0</td><td>1 / 4</td></tr>
+</table></div>
+
+<h2>2. One Friday, step by step</h2>
+<p class="mut">Each step: what happens, where it is stored, how far back it reaches, where you see it, and what can go wrong. Counts come from the <a href="01-time-tracking-inventory.md">inventory</a> (rows 1 to 14, 25 to 27) and the <a href="../weekly-history-step.md">weekly history step</a> note.</p>
+<ol class="steps">
+<li><h3>The Friday task starts <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd>The Windows task runs the weekly pipeline (<code>scripts/run_pipeline_automated.ps1</code>) and writes one status line for the run.</dd>
+<dt>Stored in</dt><dd><code>warehouse.run_log</code> (one row per stage; 13 stage names) and <code>data/exports/automation_status.json</code> (latest run only).</dd>
+<dt>How far back</dt><dd>Run log: since 2026-07-17. Status file: this run only.</dd>
+<dt>You see it</dt><dd>P7 data-trust strip, bottom row: one cell per week.</dd>
+<dt>What can go wrong</dt><dd>Run status OK, DEGRADED or FAILED. P7 draws OK solid, DEGRADED hatched, a week with no run empty. The first logged week reads hatched because of earlier failed attempts.</dd></dl></li>
+
+<li><h3>Market data arrives <span class="pill p">partly built</span></h3>
+<dl><dt>What happens</dt><dd>Prices and macro series are fetched and stored as dated observations. 22 series feed the system; 9 of them are placeholders frozen since 2026-07-17 (seed files replayed from <code>data/archive</code> every week, because FRED fails without the key). All 9 exist on FRED's public CSV and download without a key (checked 2026-12-10); only the current weekly connector asks for a key, and none is set yet. See <a href="../input-availability.md">input-availability.md</a>.</dd>
+<dt>Stored in</dt><dd><code>warehouse.fact_observation</code> (22 series), <code>fact_ohlc</code> (S&amp;P 500 price bars only).</dd>
+<dt>How far back</dt><dd>From 1970-01-02: 2,971 weeks for the longest series, 240 weeks for 9 series that start 2022-05-06.</dd>
+<dt>You see it</dt><dd>P5 22-series heat strip (hover a row for its value and score); P7 freshness rows.</dd>
+<dt>What can go wrong</dt><dd>If every live source fails, the archive is replayed; today that can serve seed data (see <a href="../data-integrity-2026-12-11.md">data-integrity note</a>). A frozen input looks like calm motion. P5 hatches placeholder rows and adds "[PLACEHOLDER]"; P7 outlines a series that is stale in the latest week.</dd></dl></li>
+
+<li><h3>Values become weekly values and scores <span class="pill p">partly built</span></h3>
+<dl><dt>What happens</dt><dd>Each series gets one canonical value per Friday, six features (changes, trend, percentile, z-score) and a 0-100 score with a confidence.</dd>
+<dt>Stored in</dt><dd><code>warehouse.fact_weekly</code>, <code>fact_feature</code>, <code>fact_score</code>.</dd>
+<dt>How far back</dt><dd>240 to 2,971 weeks, depending on the series.</dd>
+<dt>You see it</dt><dd>P5 heat strip: 52 weeks by default; range buttons widen it.</dd>
+<dt>What can go wrong</dt><dd>Same as step 2: placeholder rows are hatched, so a flat row is read as "frozen", not "calm".</dd></dl></li>
+
+<li><h3>Eight modules each get a score <span class="pill p">partly built</span></h3>
+<dl><dt>What happens</dt><dd>The 22 scores are averaged with weights into 8 module scores (table above) with a direction (tilt).</dd>
+<dt>Stored in</dt><dd><code>warehouse.agg_module</code> (88 rows, 11 stored weeks) and, recomputed for every week, <code>data/exports/machine-a/history/module_history.csv</code> (240 weeks).</dd>
+<dt>How far back</dt><dd>Stored: 11 weeks since 2026-07-17. Recomputed: 240 weeks.</dd>
+<dt>You see it</dt><dd>P3 eight small charts on one 0-100 scale; P4 module minus budget and dispersion.</dd>
+<dt>What can go wrong</dt><dd>Credit, Fundamentals and Liquidity rest on placeholder inputs only. They carry a "[placeholder-only]" tag in P2, P4 and P8 and a dashed line in P3.</dd></dl></li>
+
+<li><h3>Base budget, regime scaler, scaled budget <span class="pill p">partly built</span></h3>
+<dl><dt>What happens</dt><dd>The base budget is the weighted mean of the module scores (53.8). The regime label (here CHOPPY) sets a factor (0.50). Scaled budget = 53.8 x 0.50 = 26.9.</dd>
+<dt>Stored in</dt><dd><code>warehouse.agg_regime</code> (11 weeks) and <code>history/budget_history.csv</code>, <code>regime_history.csv</code> (240 weeks).</dd>
+<dt>How far back</dt><dd>Stored: since 2026-07-17. Recomputed: 240 weeks.</dd>
+<dt>You see it</dt><dd>P1 header strip (this week, 1 and 4 weeks ago); P2 budget line with regime shading.</dd>
+<dt>What can go wrong</dt><dd>In 4 weeks the stored value differs from the recomputed one (later runs overwrote scores). P2 draws a hollow marker there and shows the stored value on hover. P1 also shows a live-only budget beside the stored one.</dd></dl></li>
+
+<li><h3>The history layer rebuilds the CSV files <span class="pill p">built; weekly automation ready, not applied</span></h3>
+<dl><dt>What happens</dt><dd>Three read-only programs recompute history: <code>ipos.history.build</code> (series, modules, budget, regime), <code>ipos.history.research</code> (research and watch items) and <code>ipos.history.rules</code> (126 advisor rules per week, shadow only). They write only under <code>data/exports/machine-a/history/</code>.</dd>
+<dt>Stored in</dt><dd><code>budget_history.csv</code>, <code>module_history.csv</code>, <code>regime_history.csv</code>, <code>series_history.csv</code>, <code>research_items.csv</code>, <code>watch_items.csv</code>, <code>research_weekly.csv</code>, <code>rules_weekly.csv</code>, <code>rule_hits_history.csv</code>, <code>manifest.json</code>.</dd>
+<dt>How far back</dt><dd>240 weeks for market history and rules; research since the first dated item.</dd>
+<dt>You see it</dt><dd>Through every panel; P9 shows rules fired per week: 9 fired in the week of 2026-12-04, 79 of 126 are not evaluable in the engine run (89 lack an input in the rule map), and no rule changes any number.</dd>
+<dt>What can go wrong</dt><dd>Today you run these by hand. A ready patch would run them after the Friday task; it is <b>not applied</b> (<a href="../weekly-history-step.md">weekly-history-step.md</a>). Until then the dashboard can be a week old; the page footer shows its build date.</dd></dl></li>
+
+<li><h3>The real-data shadow is built <span class="pill">built; shadow only, not used</span></h3>
+<dl><dt>What happens</dt><dd>On a copy of the warehouse the 9 placeholders are replaced by the public FRED data (preserved locally on 2026-12-10) and 156 weeks are recomputed: the latest scaled budget is 23.18 with real data against 26.92 with placeholders, and a module tilt sign differs in 142 of 156 weeks (P1 line, dotted lines in P2 and P3, panel P10; files under <code>data/exports/machine-a/history_real/</code>, local, git-ignored).</dd></dl></li>
+
+<li><h3>The dashboard file is written <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd>One generator reads the CSV files and writes one self-contained page that works offline.</dd>
+<dt>Stored in</dt><dd><code>data/exports/machine-a/dashboard.html</code> (local only, git-ignored).</dd>
+<dt>How far back</dt><dd>As far as the CSV files: 240 weeks; panels open on 52 weeks.</dd>
+<dt>You see it</dt><dd>Open the file in a browser. Panels P1 to P12, each with a "How to read" line and its data date.</dd>
+<dt>What can go wrong</dt><dd>A missing CSV gives a message such as "run python -I -m ipos.history.research" instead of an empty chart. A footer line says when the page was built from uncommitted code. Bands at 40 and 60 read "D3 default, not decided".</dd></dl></li>
+
+<li><h3>You pick a week and replay it <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd>P8 lists every week. Picking one moves a black marker across P2, P3, P5, P6 and P9 and updates the numbers in P1, the P3 titles, P4 and the module table to that week. Numbers only; nothing is recomputed in the browser.</dd>
+<dt>Stored in</dt><dd>Embedded in the dashboard file (numbers only).</dd>
+<dt>How far back</dt><dd>240 weeks.</dd>
+<dt>You see it</dt><dd>P8 week selector.</dd>
+<dt>What can go wrong</dt><dd>Weeks with no stored aggregate are drawn from the recomputed history. Research items show their <i>latest</i> status in every week, because past statuses are not stored (planned: <a href="03-research-tracking-spec.md">spec 03, section 3</a>).</dd></dl></li>
+</ol>
+
+<h2>3. One research e-mail, step by step</h2>
+<p class="mut">Solid circles are built; dashed circles are planned. Spec: <a href="03-research-tracking-spec.md">03-research-tracking-spec.md</a>. Facts: <a href="01-time-tracking-inventory.md">inventory</a> rows 15 to 23.</p>
+<ol class="steps">
+<li><h3>The e-mail arrives <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd>A scheduled fetch (every 30 minutes, <code>scripts/fetch_research_emails.py</code>) pulls new mail from approved sources and keeps a raw copy.</dd>
+<dt>Stored in</dt><dd><code>data/inbox/research/raw/*.eml</code>; a de-duplication index of message ids in <code>data/inbox/research/*.json</code>; run status in <code>data/exports/email_fetch_status.json</code> (latest run only).</dd>
+<dt>You see it</dt><dd>Not yet as a history. Fetch health over time is <span class="pill x">planned</span> (<a href="03-research-tracking-spec.md">spec section 1d</a>, US-27).</dd></dl></li>
+
+<li><h3>It becomes a note <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd>The mail is normalised into a short note with its sender's date (<code>received_at</code>) and the local intake date (<code>ingested_at</code>).</dd>
+<dt>Stored in</dt><dd><code>data/inbox/research/*.md</code>; receipt in <code>.ingested/*.register.receipt.json</code>.</dd>
+<dt>You see it</dt><dd>P6 research lane, placed at its <code>received_at</code> week (week = Friday on or after the date). The lane shows an id and a date, never the subject or sender.</dd></dl></li>
+
+<li><h3>It gets a claim id <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd>Code builds a claim id <code>CLM-&lt;event id&gt;</code>. Only the id is kept; the claim text is not stored as a record.</dd>
+<dt>Stored in</dt><dd>The receipt and the watch item's <code>linked_claim_ids</code>.</dd>
+<dt>You see it</dt><dd>As <code>n_linked_claims</code> in <code>history/watch_items.csv</code>; the P6 hover lists neutral ids only.</dd>
+<dt>Not yet</dt><dd>A claim record with source, date and status is <span class="pill x">planned</span> (<a href="03-research-tracking-spec.md">spec section 1c</a>, US-18).</dd></dl></li>
+
+<li><h3>It becomes a watch item <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd>The register gets one item of class WATCH (or ACTION), status OPEN, dated <code>created_at</code>.</dd>
+<dt>Stored in</dt><dd><code>data/action_watch_register.json</code>, <code>items[]</code>.</dd>
+<dt>What can go wrong</dt><dd>A re-ingest replaces the whole item (<a href="03-research-tracking-spec.md">spec bottom line</a>); a guard is <span class="pill x">planned</span> (spec section 3d). Only the latest status is stored, so P6 labels it "current status".</dd></dl></li>
+
+<li><h3>It appears in the P6 lane <span class="pill">built</span></h3>
+<dl><dt>What happens</dt><dd><code>ipos.history.research</code> turns note and item into neutral ids (for example <code>EMAIL#xxxxxxxx</code>) and weekly counts.</dd>
+<dt>Stored in</dt><dd><code>history/research_items.csv</code>, <code>watch_items.csv</code>, <code>research_weekly.csv</code>.</dd>
+<dt>You see it</dt><dd>P6: shape = item type, "x2" = two items in the same lane and week, age shown by position. The P1 cell "Research items open" counts them. A thin lane carries a note that says how few items exist, so it never looks empty by mistake.</dd>
+<dt>What can go wrong</dt><dd>The item reads "no module link": nothing ties it to an index yet.</dd></dl></li>
+</ol>
+<p><b>Planned steps</b> (none built; each has its spec):</p>
+<ol class="steps r" start="6">
+<li><h3>Module and series link <span class="pill x">planned</span></h3>
+<dl><dt>What happens</dt><dd>Code proposes a module, a series and an outcome; you confirm (owner question Q3 open, default: code proposes, you confirm).</dd>
+<dt>Spec</dt><dd><a href="03-research-tracking-spec.md">03-research-tracking-spec.md</a> sections 1a and 2; slice 2 (section 6). Stories US-16, US-17 in <a href="02-user-stories.md">02-user-stories.md</a>.</dd>
+<dt>Would show</dt><dd>The item on a module row in P6, and the module line since the item opened (US-22).</dd></dl></li>
+<li><h3>Outcome category <span class="pill x">planned</span></h3>
+<dl><dt>What happens</dt><dd>Each item carries one of NO_IMPACT, WATCH, REVIEW, HIGH_PRIORITY_REVIEW, shown as a marker shape (never red-amber-green).</dd>
+<dt>Spec</dt><dd><a href="03-research-tracking-spec.md">Spec section 1a</a>; story US-17.</dd></dl></li>
+<li><h3>Close date <span class="pill x">planned</span></h3>
+<dl><dt>What happens</dt><dd>You close a watch item by hand with a date and a code (owner question Q4 open). Code may flag a candidate for expiry; it never closes an item.</dd>
+<dt>Spec</dt><dd><a href="03-research-tracking-spec.md">Spec section 3</a>; slice 1 (section 6); story US-21. Needed before P8 can say "open then".</dd></dl></li>
+</ol>
+
+<h2>4. What you can answer today, and what not yet</h2>
+<p class="mut">Journeys from <a href="02-user-stories.md">02-user-stories.md</a> section 1; panels as built per the MA-11 report (P1 to P9 all present).</p>
+<div class="tw"><table>
+<tr><th>#</th><th>Journey</th><th>Status</th><th>Where</th><th>What is missing</th></tr>
+<tr><td>J1</td><td>Friday read in 30 seconds</td><td><span class="pill p">partly</span></td><td>P1</td><td>Budget, regime, changes and research count work. Alert count is planned (alert export, US-04).</td></tr>
+<tr><td>J2</td><td>Budget and regime over time</td><td><span class="pill">works</span></td><td>P2, P4</td><td>Bands read "D3 default, not decided" until you answer D3 (<a href="04-owner-decisions.md">decision sheet</a>).</td></tr>
+<tr><td>J3</td><td>One index over 1 and 5 years</td><td><span class="pill">works</span></td><td>P5</td><td>9 placeholder series are marked, so their history is not real motion.</td></tr>
+<tr><td>J4</td><td>One module: direction and drivers</td><td><span class="pill p">partly</span></td><td>P3, P5</td><td>Direction and inputs work. Module membership has no history (US-12, planned); sound/neutral/bad labels wait for D3.</td></tr>
+<tr><td>J5</td><td>A research item arrives</td><td><span class="pill p">partly</span></td><td>P6</td><td>Arrival, watch item and claim id work. Module link, outcome and claim record are planned (section 3).</td></tr>
+<tr><td>J6</td><td>The watch list over time</td><td><span class="pill p">partly</span></td><td>P6</td><td>Items and age work, status is "current". Life cycle and index-since-opened line are planned (US-21, US-22).</td></tr>
+<tr><td>J7</td><td>What did I know then (replay)</td><td><span class="pill p">partly</span></td><td>P8</td><td>Market numbers replay for every week. Research shows latest status, not "open then".</td></tr>
+<tr><td>J8</td><td>Can I trust the data over time</td><td><span class="pill p">partly</span></td><td>P7</td><td>Freshness, placeholder state and run status work. Intake health history is planned (US-27).</td></tr>
+<tr><td>J9</td><td>Chart alerts over time</td><td><span class="pill x">planned</span></td><td>none</td><td>Alert events sit in Postgres; no export, no lane. Spec: US-28, US-29 and inventory gap 7.</td></tr>
+<tr><td>J10</td><td>Rules and forecasts over time</td><td><span class="pill p">partly</span></td><td>P9</td><td>Rules per week run in shadow only (owner decisions D2, D6, D1 open). Forecast outcomes are planned (US-32).</td></tr>
+</table></div>
+<p>Count: 2 works, 7 partly, 1 planned (J9).</p>
+
+<footer>
+<h2>Where to go next</h2>
+<ul>
+<li>Data integrity (read first): <a href="../data-integrity-2026-12-11.md">data-integrity-2026-12-11.md</a></li>
+<li>Operator bundle index: <a href="index.md">index.md</a></li>
+<li>Open owner decisions: <a href="04-owner-decisions.md">04-owner-decisions.md</a> and <a href="owner-decisions.html">owner-decisions.html</a></li>
+<li>Stories and inventory: <a href="02-user-stories.md">02-user-stories.md</a>, <a href="01-time-tracking-inventory.md">01-time-tracking-inventory.md</a></li>
+<li>Weekly automation step (ready, not applied): <a href="../weekly-history-step.md">weekly-history-step.md</a></li>
+<li>Rebuild the dashboard by hand, from <code>C:\GitDev\Investment</code>: <code>.venv\Scripts\python.exe -I -m ipos.history.dashboard</code></li>
+<li>Dashboard file (local only, not in git): <a href="../../../data/exports/machine-a/dashboard.html">data/exports/machine-a/dashboard.html</a></li>
+</ul>
+<p class="mut">As of 2026-12-11. This page changes no code or data; Machine A informs and the owner decides by hand.</p>
+</footer>
+</main></body></html>

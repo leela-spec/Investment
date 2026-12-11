@@ -1,0 +1,489 @@
+diff --git a/ipos/cli.py b/ipos/cli.py
+index d7070f8..24e7ccc 100755
+--- a/ipos/cli.py
++++ b/ipos/cli.py
+@@ -141,6 +141,10 @@ def cmd_weekly(argv: list[str] | None = None) -> int:
+         print(f"  missing (degraded): {res.missing}")
+     if res.stale:
+         print(f"  stale (degraded): {res.stale}")
++    if res.replayed:
++        print(f"  replayed archive: {res.replayed}")
++    if res.seed_replay:
++        print(f"  seed replay (stored as synthetic, not real): {res.seed_replay}")
+     print(f"  snapshot: {res.paths.get('snapshot')}")
+     print(f"  report:   {res.paths.get('report')}")
+     return 0
+diff --git a/ipos/etl/base.py b/ipos/etl/base.py
+index 354739e..fc893b8 100755
+--- a/ipos/etl/base.py
++++ b/ipos/etl/base.py
+@@ -70,19 +70,11 @@ def archive_write(source_type: str, series_id: str, df: pd.DataFrame, pull_date:
+     return path
+ 
+ 
+-def archive_latest(source_type: str, series_id: str) -> pd.DataFrame | None:
+-    """Return the most-recent archived pull for this series/source, or None."""
+-    d = _archive_dir(source_type, series_id)
+-    if not d.exists():
+-        return None
+-    files = sorted(d.glob("*.parquet"))
+-    if not files:
+-        return None
+-    latest = files[-1]
++def _read_archive_file(path: Path) -> pd.DataFrame:
+     con = duckdb.connect(":memory:")
+     try:
+         df = con.execute(
+-            f"SELECT obs_date, value FROM read_parquet('{latest.as_posix()}') ORDER BY obs_date"
++            f"SELECT obs_date, value FROM read_parquet('{path.as_posix()}') ORDER BY obs_date"
+         ).df()
+     finally:
+         con.close()
+@@ -90,6 +82,38 @@ def archive_latest(source_type: str, series_id: str) -> pd.DataFrame | None:
+     return df
+ 
+ 
++def archive_latest(source_type: str, series_id: str) -> pd.DataFrame | None:
++    """Return the most-recent archived pull for this series/source, or None."""
++    d = _archive_dir(source_type, series_id)
++    if not d.exists():
++        return None
++    files = sorted(d.glob("*.parquet"))
++    if not files:
++        return None
++    return _read_archive_file(files[-1])
++
++
++def archive_latest_across(entry: RegistryEntry) -> tuple[Source, pd.DataFrame] | None:
++    """Most recent archived pull across ALL sources of the entry's chain.
++
++    "Most recent" is the pull date in the file name (``<pull_date>.parquet``);
++    ties go to the source that comes first in the registry chain. Chain order
++    alone must not decide: an old seed file under the first source would
++    otherwise shadow a newer real archive under a later source (MA-27)."""
++    # newest pull date first; on equal dates the earlier chain position wins.
++    # An empty file is skipped in favour of the next-best candidate.
++    cands = []
++    for idx, source in enumerate(entry.sources):
++        d = _archive_dir(source.type, entry.series_id)
++        if d.exists():
++            cands.extend((f.stem, -idx, source, f) for f in d.glob("*.parquet"))
++    for _stem, _negidx, source, f in sorted(cands, key=lambda c: (c[0], c[1]), reverse=True):
++        df = _read_archive_file(f)
++        if not df.empty:
++            return source, df
++    return None
++
++
+ # --- fallback executor ------------------------------------------------------
+ 
+ def run_fallback(
+@@ -127,16 +151,18 @@ def run_fallback(
+             attempts.append(f"{source.type}:{source.locator}:err")
+             errors.append(f"{source.type}: {type(exc).__name__}: {exc}")
+ 
+-    # every live source failed -> replay archive (any source type in the chain)
+-    for source in entry.sources:
+-        cached = archive_latest(source.type, entry.series_id)
+-        if cached is not None and not cached.empty:
+-            attempts.append(f"{source.type}:archive-replay")
+-            return PullResult(
+-                series_id=entry.series_id, df=_normalize(cached),
+-                source_type=source.type, from_archive=True, stale=True,
+-                error="; ".join(errors) or None, attempts=attempts,
+-            )
++    # every live source failed -> replay the most recent archive across the
++    # whole chain (by pull date, ties by chain order), not the first source
++    # that happens to hold any file (MA-27)
++    found = archive_latest_across(entry)
++    if found is not None:
++        source, cached = found
++        attempts.append(f"{source.type}:archive-replay")
++        return PullResult(
++            series_id=entry.series_id, df=_normalize(cached),
++            source_type=source.type, from_archive=True, stale=True,
++            error="; ".join(errors) or None, attempts=attempts,
++        )
+ 
+     return PullResult(
+         series_id=entry.series_id, df=_empty(), source_type=None,
+diff --git a/ipos/etl/fixtures.py b/ipos/etl/fixtures.py
+index ad070f2..4c8a755 100755
+--- a/ipos/etl/fixtures.py
++++ b/ipos/etl/fixtures.py
+@@ -85,3 +85,24 @@ def synthetic_connector(entry: RegistryEntry, source=None, start=None, end=None)
+     ``synthetic@`` vintage so they can never masquerade as real data or be
+     replayed from the archive (nothing synthetic is written to data/archive)."""
+     return generate_series(entry)
++
++
++def frame_equals_seed(entry: RegistryEntry, df: pd.DataFrame, tol: float = 1e-9) -> bool:
++    """True when ``df`` holds exactly the synthetic seed of ``entry``: the same
++    (obs_date, value) pairs as ``generate_series(entry)`` (values within
++    ``tol``). Used to stop an archived seed file from being served as real
++    data (MA-29). Needs ``obs_date``/``value`` columns; an empty frame is not
++    a seed."""
++    if df is None or df.empty:
++        return False
++    seed = generate_series(entry)
++    if len(df) != len(seed):
++        return False
++    got = df[["obs_date", "value"]].copy()
++    got["obs_date"] = pd.to_datetime(got["obs_date"]).dt.date
++    got = got.sort_values("obs_date").reset_index(drop=True)
++    seed = seed.sort_values("obs_date").reset_index(drop=True)
++    if list(got["obs_date"]) != list(seed["obs_date"]):
++        return False
++    diff = (got["value"].astype(float) - seed["value"].astype(float)).abs()
++    return bool((diff <= tol).all())
+diff --git a/ipos/etl/pull.py b/ipos/etl/pull.py
+index 49912bf..58dab1d 100755
+--- a/ipos/etl/pull.py
++++ b/ipos/etl/pull.py
+@@ -41,6 +41,7 @@ class SeriesPullReport:
+     error: str | None
+     warnings: list[str]
+     synthetic: bool = False
++    seed_replay: bool = False   # archive replay equal to the synthetic seed (MA-29)
+ 
+     @property
+     def missing(self) -> bool:
+@@ -163,7 +164,7 @@ def pull_all(
+     generated locally and tagged with a ``synthetic@`` vintage; nothing is
+     written to or read from the real archive, so synthetic values can never be
+     served as real (WS-A trust fix)."""
+-    from ipos.etl.fixtures import synthetic_connector  # local import avoids cycle
++    from ipos.etl.fixtures import frame_equals_seed, synthetic_connector  # local import avoids cycle
+ 
+     conns = connectors if connectors is not None else CONNECTORS
+     pd_date = pull_date or as_of
+@@ -194,7 +195,15 @@ def pull_all(
+         # must produce identical observation rows. Synthetic data carries a
+         # 'synthetic@' vintage so it is self-identifying downstream and can
+         # never be mistaken for real data.
+-        prefix = "synthetic@" if synthetic else ""
++        #
++        # Seed guard (MA-29): an archive replay that equals the synthetic seed
++        # is seed data, not a market value. It is stored under 'synthetic@' so
++        # the canonical SQL excludes it on real runs, and flagged on the report.
++        seed_replay = bool(
++            not synthetic and result.from_archive and result.ok
++            and frame_equals_seed(entry, result.df)
++        )
++        prefix = "synthetic@" if (synthetic or seed_replay) else ""
+         vintage_id = f"{prefix}{entry.series_id}@{as_of.isoformat()}"
+         n = upsert_observations(con, entry, result, ingested_at, vintage_id)
+ 
+@@ -209,6 +218,7 @@ def pull_all(
+                 error=result.error,
+                 warnings=warnings,
+                 synthetic=synthetic,
++                seed_replay=seed_replay,
+             )
+         )
+     return reports
+diff --git a/ipos/run.py b/ipos/run.py
+index f9ca87b..a134580 100755
+--- a/ipos/run.py
++++ b/ipos/run.py
+@@ -58,9 +58,40 @@ class RunResult:
+     critical_missing: list[str] = field(default_factory=list)
+     stale: list[str] = field(default_factory=list)
+     missing: list[str] = field(default_factory=list)
++    replayed: list[str] = field(default_factory=list)      # archive replay, outside the FRED-only nine
++    seed_replay: list[str] = field(default_factory=list)   # replay equal to the synthetic seed
+     paths: dict = field(default_factory=dict)
+ 
+ 
++# The nine series with no live source without a FRED key. Their only archive is
++# the seed, so they replay it every week (owner accepted 2026-12-08, QA-A1
++# option c). Same list as ipos.history.build.DOCUMENTED_PLACEHOLDERS.
++FRED_ONLY_NINE = frozenset(
++    {"DFF", "DTWEXBGS", "HY_OAS", "ICSA", "IG_OAS", "NFCI", "UMCSENT", "WALCL", "WRESBAL"}
++)
++
++
++def replay_summary(reports) -> tuple[list[str], list[str]]:
++    """(replayed archive outside the known FRED-only nine, every seed replay).
++
++    The nine replay every week and are expected; a replay of any other series
++    means its live legs failed this run and must be named (MA-27/MA-29)."""
++    replayed = sorted(r.series_id for r in reports
++                      if r.from_archive and r.series_id not in FRED_ONLY_NINE)
++    seed = sorted(r.series_id for r in reports if getattr(r, "seed_replay", False))
++    return replayed, seed
++
++
++def pull_status_detail(missing, stale, replayed, seed_replay) -> str:
++    """Detail text of the pull stage row in run_log."""
++    detail = f"missing={missing} stale={stale}"
++    if replayed:
++        detail += f" replayed archive: {replayed}"
++    if seed_replay:
++        detail += f" seed replay: {seed_replay}"
++    return detail
++
++
+ def _log_stage(con, run_id, as_of, stage, status, started, rows_in=None, rows_out=None, detail=None):
+     con.execute(
+         """
+@@ -100,13 +131,15 @@ def run_weekly(
+         result.stale = sorted(r.series_id for r in reports if r.stale and not r.missing)
+         result.missing = sorted(r.series_id for r in reports if r.missing)
+         result.critical_missing = sorted(r.series_id for r in reports if r.missing and r.critical)
++        result.replayed, result.seed_replay = replay_summary(reports)
+         result.stages["pull"] = {
+             "series": len(reports), "missing": len(result.missing),
+             "critical_missing": len(result.critical_missing), "stale": len(result.stale),
+         }
+         _log_stage(con, run_id, aod, "pull", "OK", t0,
+                    rows_out=sum(r.rows for r in reports),
+-                   detail=f"missing={result.missing} stale={result.stale}")
++                   detail=pull_status_detail(result.missing, result.stale,
++                                             result.replayed, result.seed_replay))
+ 
+         # --- FAIL-SAFE: a critical series is missing -> preserve last good ---
+         if result.critical_missing:
+diff --git a/tests/test_archive_replay.py b/tests/test_archive_replay.py
+new file mode 100755
+index 0000000..fdedfce
+--- /dev/null
++++ b/tests/test_archive_replay.py
+@@ -0,0 +1,237 @@
++"""MA-29: archive replay must not serve seed data as real.
++
++* Change A - replay picks the newest archive file across the whole source
++  chain (by pull date in the file name), not the first source that has one.
++* Change B - a replay equal to the synthetic seed is stored under a
++  ``synthetic@`` vintage and flagged ``seed_replay``; a real replay keeps the
++  plain ``<ID>@<as_of>`` vintage.
++* Change C - the run status names replayed series outside the known
++  FRED-only nine.
++
++Fakes only: tmp_path archives, temp DuckDB files, no network, never the real
++``data/archive`` or ``data/warehouse.duckdb``."""
++
++from __future__ import annotations
++
++import datetime as dt
++
++import pandas as pd
++import pytest
++
++from ipos.config.load import load_registry
++from ipos.config.models import RegistryEntry, Source
++from ipos.etl import base
++from ipos.etl.base import archive_write, run_fallback
++from ipos.etl.fixtures import SEED_ANCHOR, frame_equals_seed, generate_series
++from ipos.etl.pull import SeriesPullReport, pull_all
++from ipos.history.build import DOCUMENTED_PLACEHOLDERS
++from ipos.run import FRED_ONLY_NINE, pull_status_detail, replay_summary
++from ipos.warehouse.db import connect, init_db
++
++AS_OF = SEED_ANCHOR
++NINE = {"DFF", "DTWEXBGS", "HY_OAS", "ICSA", "IG_OAS", "NFCI", "UMCSENT", "WALCL", "WRESBAL"}
++
++
++@pytest.fixture(autouse=True)
++def _isolate_archive(tmp_path, monkeypatch):
++    monkeypatch.setattr(base, "ARCHIVE_ROOT", tmp_path / "archive")
++
++
++def _dead(entry, source, start, end):
++    raise ConnectionError("offline")
++
++
++def _entry(series_id="TST", sources=None):
++    return RegistryEntry(
++        series_id=series_id, name="test", asset_class="Rates",
++        sources=sources or [Source(type="fred", locator="X"),
++                            Source(type="ustreasury", locator="Y")],
++        higher_is_better=True, scoring_method="percentile", module_id="RatesLiquidity",
++    )
++
++
++def _df(v0):
++    return pd.DataFrame({"obs_date": [dt.date(2026, 11, 13), dt.date(2026, 11, 20)],
++                         "value": [v0, v0 + 1.0]})
++
++
++# --- Change A: recency across the chain ------------------------------------
++
++def test_replay_prefers_newest_file_across_sources():
++    entry = _entry()
++    archive_write("fred", "TST", _df(1.0), dt.date(2026, 7, 24))
++    archive_write("ustreasury", "TST", _df(50.0), dt.date(2026, 11, 20))
++    res = run_fallback(entry, {"fred": _dead, "ustreasury": _dead}, pull_date=dt.date(2026, 11, 27))
++    assert res.from_archive and res.stale
++    assert res.source_type == "ustreasury"
++    assert list(res.df["value"]) == [50.0, 51.0]
++    assert "ustreasury:archive-replay" in res.attempts
++
++
++def test_replay_tie_goes_to_chain_order():
++    entry = _entry()
++    archive_write("fred", "TST", _df(1.0), dt.date(2026, 11, 20))
++    archive_write("ustreasury", "TST", _df(50.0), dt.date(2026, 11, 20))
++    res = run_fallback(entry, {"fred": _dead, "ustreasury": _dead}, pull_date=dt.date(2026, 11, 27))
++    assert res.source_type == "fred"
++    assert list(res.df["value"]) == [1.0, 2.0]
++
++
++def test_replay_older_first_source_only_still_replays():
++    entry = _entry()
++    archive_write("fred", "TST", _df(1.0), dt.date(2026, 7, 24))
++    res = run_fallback(entry, {"fred": _dead, "ustreasury": _dead}, pull_date=dt.date(2026, 11, 27))
++    assert res.from_archive and res.source_type == "fred"
++
++
++def test_replay_without_any_archive_is_empty_errored():
++    res = run_fallback(_entry(), {"fred": _dead, "ustreasury": _dead}, pull_date=dt.date(2026, 11, 27))
++    assert not res.ok and res.stale and not res.from_archive and res.error
++
++
++# --- Change B: seed guard ---------------------------------------------------
++
++def test_frame_equals_seed():
++    entry = _entry("T10Y3M")
++    seed = generate_series(entry)
++    assert frame_equals_seed(entry, seed)
++    assert frame_equals_seed(entry, seed.assign(value=seed["value"] + 1e-12))
++    assert not frame_equals_seed(entry, seed.assign(value=seed["value"] + 1e-6))
++    assert not frame_equals_seed(entry, seed.iloc[1:])            # shorter
++    assert not frame_equals_seed(entry, seed.iloc[0:0])           # empty
++    shifted = seed.copy()
++    shifted["obs_date"] = [d + dt.timedelta(days=7) for d in shifted["obs_date"]]
++    assert not frame_equals_seed(entry, shifted)                  # same values, other dates
++
++
++def _registry(*ids):
++    reg = load_registry()
++    return reg.model_copy(update={"entries": [reg.by_id(i) for i in ids]})
++
++
++def _vintages(db):
++    with connect(db, read_only=True) as con:
++        return dict(con.execute(
++            "SELECT series_id, any_value(vintage_id) FROM fact_observation GROUP BY 1"
++        ).fetchall())
++
++
++def test_replayed_seed_is_stored_synthetic_replayed_real_keeps_real_vintage(tmp_path):
++    reg = _registry("T10Y3M", "SPX")
++    db = tmp_path / "w.duckdb"
++    init_db(reg, db)
++    # T10Y3M: only the seed file under the first source (the MA-27 situation)
++    archive_write("fred", "T10Y3M", generate_series(reg.by_id("T10Y3M")), dt.date(2026, 7, 24))
++    # SPX: a real (non-seed) archive
++    spx = generate_series(reg.by_id("SPX"))
++    archive_write("stooq", "SPX", spx.assign(value=spx["value"] * 1.01), dt.date(2026, 11, 20))
++    with connect(db) as con:
++        reports = pull_all(con, reg, as_of=dt.date(2026, 11, 27),
++                           ingested_at=dt.datetime(2026, 11, 28, 7, 0, 0),
++                           connectors={"fred": _dead, "stooq": _dead,
++                                       "ustreasury": _dead, "yahoo": _dead, "manual_csv": _dead})
++    by = {r.series_id: r for r in reports}
++    assert by["T10Y3M"].from_archive and by["T10Y3M"].seed_replay
++    assert by["SPX"].from_archive and not by["SPX"].seed_replay
++    assert not by["T10Y3M"].synthetic and not by["SPX"].synthetic
++    assert by["T10Y3M"].rows > 0 and not by["T10Y3M"].missing   # rows kept, only relabelled
++    v = _vintages(db)
++    assert v["T10Y3M"] == "synthetic@T10Y3M@2026-11-27"
++    assert v["SPX"] == "SPX@2026-11-27"
++
++
++def test_live_pull_equal_to_seed_is_not_relabelled(tmp_path):
++    """Only archive replays are guarded; a live pull keeps its real vintage
++    (the golden/fixture connectors return the seed live)."""
++    reg = _registry("T10Y3M")
++    db = tmp_path / "w.duckdb"
++    init_db(reg, db)
++    live = lambda e, s, a, b: generate_series(e)  # noqa: E731
++    with connect(db) as con:
++        reports = pull_all(con, reg, as_of=AS_OF, ingested_at=dt.datetime(2026, 7, 18),
++                           connectors={"fred": live, "ustreasury": live})
++    assert not reports[0].seed_replay and not reports[0].from_archive
++    assert _vintages(db)["T10Y3M"] == f"T10Y3M@{AS_OF.isoformat()}"
++
++
++def test_recency_plus_guard_real_newer_archive_is_not_seed(tmp_path):
++    """The MA-27 case end to end: seed under fred, real under ustreasury ->
++    the real file is replayed and the vintage stays real."""
++    reg = _registry("T10Y3M")
++    db = tmp_path / "w.duckdb"
++    init_db(reg, db)
++    e = reg.by_id("T10Y3M")
++    seed = generate_series(e)
++    archive_write("fred", "T10Y3M", seed, dt.date(2026, 7, 24))
++    archive_write("ustreasury", "T10Y3M", seed.assign(value=seed["value"] + 0.05), dt.date(2026, 11, 20))
++    with connect(db) as con:
++        reports = pull_all(con, reg, as_of=dt.date(2026, 11, 27),
++                           ingested_at=dt.datetime(2026, 11, 28),
++                           connectors={"fred": _dead, "ustreasury": _dead})
++    assert reports[0].source_type == "ustreasury" and not reports[0].seed_replay
++    assert _vintages(db)["T10Y3M"] == "T10Y3M@2026-11-27"
++
++
++# --- Change C: status line ---------------------------------------------------
++
++def _rep(sid, *, from_archive=False, seed=False):
++    return SeriesPullReport(series_id=sid, critical=False, rows=5, source_type="fred",
++                            from_archive=from_archive, stale=from_archive, error=None,
++                            warnings=[], seed_replay=seed)
++
++
++def test_known_nine_matches_documented_placeholders():
++    assert FRED_ONLY_NINE == NINE == DOCUMENTED_PLACEHOLDERS
++
++
++def test_replay_summary_separates_known_nine_from_the_rest():
++    reports = [_rep("DFF", from_archive=True, seed=True),
++               _rep("HY_OAS", from_archive=True, seed=True),
++               _rep("T10Y3M", from_archive=True, seed=True),
++               _rep("SPX", from_archive=True),
++               _rep("DGS10")]
++    replayed, seed = replay_summary(reports)
++    assert replayed == ["SPX", "T10Y3M"]
++    assert seed == ["DFF", "HY_OAS", "T10Y3M"]
++
++
++def test_pull_status_detail_wording():
++    assert pull_status_detail([], ["A"], [], []) == "missing=[] stale=['A']"
++    d = pull_status_detail([], ["A", "T10Y3M"], ["T10Y3M"], ["A", "T10Y3M"])
++    assert "replayed archive: ['T10Y3M']" in d
++    assert "seed replay: ['A', 'T10Y3M']" in d
++
++
++# --- end to end: the weekly run keeps its status rules ----------------------
++
++def test_weekly_run_all_dead_reports_replays_and_keeps_degraded_status(tmp_path, monkeypatch):
++    import ipos.export.report as report_mod
++    import ipos.export.snapshot as snap_mod
++    from ipos.run import run_weekly
++
++    monkeypatch.setattr(snap_mod, "EXPORTS_DIR", tmp_path / "exports")
++    monkeypatch.setattr(report_mod, "EXPORTS_DIR", tmp_path / "exports")
++    reg = load_registry()
++    # the production situation: a seed file under the FIRST source of every
++    # series; T10Y3M additionally has a newer real file under ustreasury
++    for e in reg.active():
++        archive_write(e.sources[0].type, e.series_id, generate_series(e), dt.date(2026, 7, 24))
++    t = reg.by_id("T10Y3M")
++    real = generate_series(t)
++    archive_write("ustreasury", "T10Y3M", real.assign(value=real["value"] + 0.05), dt.date(2026, 11, 20))
++
++    dead = {k: _dead for k in ("fred", "stooq", "manual_csv", "dbnomics", "ustreasury", "yahoo")}
++    res = run_weekly(as_of=AS_OF, db_path=tmp_path / "w.duckdb", registry=reg, connectors=dead,
++                     ingested_at=dt.datetime(2026, 7, 18, 8, 0, 0))
++
++    assert res.status == "DEGRADED"                       # exit rule unchanged: not FAILED_ATTEMPT
++    assert not res.missing and not res.critical_missing
++    assert "T10Y3M" not in res.seed_replay               # real newer archive was replayed
++    assert "T10Y3M" in res.replayed                      # ...and is named, outside the nine
++    assert set(res.replayed) == {e.series_id for e in reg.active()} - NINE
++    assert NINE <= set(res.seed_replay)                  # the nine are seed replays
++    assert not set(res.replayed) & NINE                  # the nine are not named as "replayed"
++    with connect(tmp_path / "w.duckdb", read_only=True) as con:
++        detail = con.execute(
++            "SELECT detail FROM run_log WHERE stage='pull' AND as_of_date=?", [AS_OF]).fetchone()[0]
++    assert "replayed archive: [" in detail and "seed replay: [" in detail

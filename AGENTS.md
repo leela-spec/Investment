@@ -17,7 +17,8 @@
 - Active Research Intake Product Handover: `HANDOVER_RESEARCH_INTAKE_BOOTSTRAP.md`
 - WEB.DE Research Email Integration Handover: `HANDOVER_WEB_DE_EMAIL_INTEGRATION.md`
 - Chart-Line and Playbook-Rule Alerts Handover: `HANDOVER_CHART_ALERTS_CONTINUATION_2026-12-09.md` (specs in `05_blueprint/specs/chart-alerts/`)
-- Machine A (market data to risk budget) Continuation Handover: `HANDOVER_MACHINE_A_CONTINUATION_2026-12-10.md`; critical path `docs/machine-a/critical-path/index.md`; dashboard reasoning `docs/machine-a/dashboard/index.md`; evidence `docs/machine-a/findings.md`
+- Machine A (market data to risk budget) Continuation Handover, read first (supersedes the 2026-12-10 file): `HANDOVER_MACHINE_A_CONTINUATION_2026-12-11.md`; then the data-integrity note (seed data stored as real data; decisions HVF, ARF, ARQ open; two draft patches not applied): `docs/machine-a/data-integrity-2026-12-11.md`; index of all Machine A files `docs/machine-a/README.md`; critical path `docs/machine-a/critical-path/index.md`; dashboard reasoning `docs/machine-a/dashboard/index.md`; evidence `docs/machine-a/findings.md`
+- Machine A operator view and owner decision sheet: `docs/machine-a/operator/index.md`, `docs/machine-a/operator/04-owner-decisions.md` (html twin `owner-decisions.html`); input availability of the 9 placeholder series `docs/machine-a/input-availability.md`; dashboard generator `.venv\Scripts\python.exe -I -m ipos.history.dashboard` (writes `data/exports/machine-a/dashboard.html`, git-ignored); Machine A runs via `orchestration/machine-a-runs/run.sh`
 - Old and superseded files cleanup (for another AI): `HANDOVER_ARCHIVE_SUPERSEDED_2026-12-10.md` (index of kept files: `archive/README.md`)
 - Approved Research Sources Mandate: `configs/research_sources.yaml`
 - Machine Orchestration State: `orchestration/state.yaml` (then read only its active packet)
