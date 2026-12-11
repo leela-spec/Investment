@@ -16,7 +16,8 @@ from ipos.research.extract import docs as D
 from ipos.research.extract.chunker import Layout, build_layout, nospace
 from ipos.research.extract.gate import dedupe, gate
 from ipos.research.extract.landing import known_flags, make_landings
-from ipos.research.extract.prose import ClaudeCliRunner, LlmUnavailable, extract_prose
+from ipos.research.extract.prose import (SCHEMA, SYSTEM, ClaudeCliRunner, LlmUnavailable, build_prompt, extract_prose, item_to_candidate,
+                                         make_batches)
 from ipos.research.extract.regex_extract import run_regex
 
 AGG_DIR = REPO_ROOT / "orchestration" / "machine-c-runs" / "runs-out" / "AGG"
@@ -74,49 +75,22 @@ def _chunks_json(doc, layout: Layout, records: list[dict], rejected: list[dict],
             "instruments": [{"name": n, "ids_as_printed": ids, "known_to_ipos": known_flags(n)} for n, ids in instruments.items()]}
 
 
-def run_document(ref: str, *, store: Path = D.STORE, records_root: Path = D.RECORDS_ROOT, runner=None, use_llm: bool = True,
-                 records_name: str | None = None, ingested_on: str | None = None, log=print, max_cost_usd: float = 3.0) -> dict:
-    t0 = time.time()
-    doc = D.load_document(ref, store)
-    ingested_on = ingested_on or dt.date.today().isoformat()
-    layout = build_layout(doc)
-    snap_events, snap_ids = _snapshot()
-    log(f"{doc.doc_id}: {len(doc.pages)} page(s), {len(layout.chunks)} chunks ({layout.strategy})")
-
+def _regex_candidates(doc, layout) -> list[dict]:
     cands: list[dict] = []
     for c in layout.chunks:
         cands += run_regex(c, doc.received_date)
-    n_regex = len(cands)
+    return cands
 
-    status = {"status": "done", "reason": None}
-    llm_calls: list[dict] = []
-    llm_rejected: list[dict] = []
-    llm_chunks = [c for c in layout.chunks if "llm" in c.extractors]
-    if llm_chunks and use_llm:
-        runner = runner or ClaudeCliRunner()
-        try:
-            runner.preflight()
-            lc, llm_rejected, llm_calls = extract_prose(llm_chunks, runner, doc.file_name, doc.received_date, log)
-            cands += lc
-            spent = sum(c["cost_usd"] for c in llm_calls)
-            if spent > max_cost_usd:
-                log(f"warning: Sonnet spend ${spent:.2f} above the cap ${max_cost_usd:.2f}")
-        except LlmUnavailable as ex:
-            status = {"status": "pending", "reason": f"{ex.kind}: {ex.reason}"}
-            log(f"extraction pending: {ex.reason}")
-    elif llm_chunks:
-        status = {"status": "pending", "reason": "llm disabled (--no-llm): prose chunks not read"}
 
+def finalize(doc, layout, cands: list[dict], status: dict, *, folder: Path, ingested_on: str, llm_rejected: list[dict] | None = None,
+             log=print) -> dict:
+    """gate -> landings -> resolver -> files. Shared by the claude-CLI path and the agent path (--ingest-llm)."""
+    snap_events, snap_ids = _snapshot()
     records, metas, rejected = gate(dedupe(cands), layout, doc, snap_events, snap_ids, ingested_on)
-    rejected = llm_rejected + rejected
+    rejected = (llm_rejected or []) + rejected
     landings = make_landings(records, metas)
-    status.update({"source_doc": {"doc_id": doc.doc_id, "sha256": doc.sha256, "path": doc.source_path},
-                   "ingested_on": ingested_on, "seconds": round(time.time() - t0, 1), "regex_candidates": n_regex,
-                   "llm_calls": llm_calls, "llm_cost_usd": round(sum(c["cost_usd"] for c in llm_calls), 4),
-                   "llm_seconds": round(sum(c["seconds"] for c in llm_calls), 1),
-                   "llm_chunks": [c.id for c in llm_chunks], "doc_id": doc.doc_id, "sha256": doc.sha256})
-
-    folder = records_root / (records_name or doc.records_name)
+    status.update({"source_doc": {"doc_id": doc.doc_id, "sha256": doc.sha256, "path": doc.source_path}, "ingested_on": ingested_on,
+                   "doc_id": doc.doc_id, "sha256": doc.sha256})
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "highlights.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
     (folder / "landing.json").write_text(json.dumps(landings, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -134,6 +108,127 @@ def run_document(ref: str, *, store: Path = D.STORE, records_root: Path = D.RECO
                                                        ensure_ascii=False, indent=2), encoding="utf-8")
     log(f"{doc.doc_id}: {len(records)} records, {len(landings)} landings, {len(rejected)} rejected, status {status['status']} -> {folder}")
     return {"doc": doc, "folder": folder, "status": status, "records": records, "rejected": rejected, "landings": landings, "layout": layout}
+
+
+def run_document(ref: str, *, store: Path = D.STORE, records_root: Path = D.RECORDS_ROOT, runner=None, use_llm: bool = True,
+                 records_name: str | None = None, ingested_on: str | None = None, log=print, max_cost_usd: float = 3.0) -> dict:
+    """Optional backend: the language step through `claude -p` (off by default; the default is agent mode, see prepare_document)."""
+    t0 = time.time()
+    doc = D.load_document(ref, store)
+    ingested_on = ingested_on or dt.date.today().isoformat()
+    layout = build_layout(doc)
+    log(f"{doc.doc_id}: {len(doc.pages)} page(s), {len(layout.chunks)} chunks ({layout.strategy})")
+    cands = _regex_candidates(doc, layout)
+    n_regex = len(cands)
+    status = {"status": "done", "reason": None, "language_step": {"mode": "none"}}
+    llm_calls: list[dict] = []
+    llm_rejected: list[dict] = []
+    llm_chunks = [c for c in layout.chunks if "llm" in c.extractors]
+    if llm_chunks and use_llm:
+        runner = runner or ClaudeCliRunner()
+        try:
+            runner.preflight()
+            lc, llm_rejected, llm_calls = extract_prose(llm_chunks, runner, doc.file_name, doc.received_date, log)
+            read = {c.id for c in llm_chunks}
+            cands = [c for c in cands if not (c.get("rule") == "event" and c["chunk"] in read)] + lc
+            status["language_step"] = {"mode": "claude_cli", "model": getattr(runner, "model", None), "date": dt.date.today().isoformat()}
+            spent = sum(c["cost_usd"] for c in llm_calls)
+            if spent > max_cost_usd:
+                log(f"warning: Sonnet spend ${spent:.2f} above the cap ${max_cost_usd:.2f}")
+        except LlmUnavailable as ex:
+            status = {"status": "pending", "reason": f"{ex.kind}: {ex.reason}", "language_step": {"mode": "claude_cli", "error": ex.kind}}
+            log(f"extraction pending: {ex.reason}")
+    elif llm_chunks:
+        status = {"status": "pending", "reason": "llm disabled (--no-llm): prose chunks not read", "language_step": {"mode": "none"}}
+    status.update({"seconds": round(time.time() - t0, 1), "regex_candidates": n_regex, "llm_calls": llm_calls,
+                   "llm_cost_usd": round(sum(c["cost_usd"] for c in llm_calls), 4),
+                   "llm_seconds": round(sum(c["seconds"] for c in llm_calls), 1), "llm_chunks": [c.id for c in llm_chunks]})
+    folder = records_root / (records_name or doc.records_name)
+    return finalize(doc, layout, cands, status, folder=folder, ingested_on=ingested_on, llm_rejected=llm_rejected, log=log)
+
+
+# ------------------------------------------------------------------ agent mode (default): prepare -> language step by an agent -> ingest
+def prepare_document(ref: str, *, store: Path = D.STORE, records_root: Path = D.RECORDS_ROOT, records_name: str | None = None,
+                     ingested_on: str | None = None, log=print) -> dict:
+    """Run the code extractors and write llm_tasks.json for the agent doing the language step.
+    A document without prose chunks is finished right here (status done)."""
+    t0 = time.time()
+    doc = D.load_document(ref, store)
+    ingested_on = ingested_on or dt.date.today().isoformat()
+    layout = build_layout(doc)
+    cands = _regex_candidates(doc, layout)
+    llm_chunks = [c for c in layout.chunks if "llm" in c.extractors]
+    folder = records_root / (records_name or doc.records_name)
+    status = {"status": "done", "reason": None, "language_step": {"mode": "none"}, "seconds": round(time.time() - t0, 1),
+              "regex_candidates": len(cands), "llm_chunks": [c.id for c in llm_chunks]}
+    if not llm_chunks:
+        return finalize(doc, layout, cands, status, folder=folder, ingested_on=ingested_on, log=log)
+    tasks = {"doc_id": doc.doc_id, "sha256": doc.sha256, "records_name": folder.name, "issue_date": doc.received_date, "title": doc.file_name,
+             "created": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+             "how_to": ("You are the language step. For every task, read `prompt` and answer with items that follow `schema`, "
+                        "obeying `instructions` exactly (verbatim quotes, no invented numbers, no ISO dates). Write llm_results.json: "
+                        '{"doc_id": <doc_id>, "language_step": {"agent": <name>, "session_id": <id>, "date": <YYYY-MM-DD>}, '
+                        '"results": [{"task_id": <id>, "items": [ ... ]}]} then run: '
+                        "scripts/run_research_extraction.py --ingest-llm <path of llm_results.json>"),
+             "instructions": SYSTEM, "schema": SCHEMA,
+             "tasks": [{"task_id": f"T{n}", "chunk_ids": [c.id for c in b], "prompt": build_prompt(b, doc.file_name, doc.received_date)}
+                       for n, b in enumerate(make_batches(llm_chunks), 1)]}
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "llm_tasks.json").write_text(json.dumps(tasks, ensure_ascii=False, indent=2), encoding="utf-8")
+    status = {"status": "awaiting_llm", "reason": f"{len(tasks['tasks'])} task(s) in llm_tasks.json wait for the language step",
+              "language_step": {"mode": "agent", "state": "awaiting"}, "seconds": status["seconds"], "regex_candidates": len(cands),
+              "llm_chunks": status["llm_chunks"], "ingested_on": ingested_on, "source_doc": {"doc_id": doc.doc_id, "sha256": doc.sha256, "path": doc.source_path}}
+    (folder / "chunks.json").write_text(json.dumps(_chunks_json(doc, layout, [], [], status), ensure_ascii=False, indent=2), encoding="utf-8")
+    (folder / "extraction.json").write_text(json.dumps(status, ensure_ascii=False, indent=2), encoding="utf-8")
+    log(f"{doc.doc_id}: {len(layout.chunks)} chunks, {len(cands)} code candidates, {len(tasks['tasks'])} language task(s) -> {folder / 'llm_tasks.json'}")
+    return {"doc": doc, "folder": folder, "status": status, "tasks": tasks, "layout": layout}
+
+
+def ingest_llm(results_path: Path, *, store: Path = D.STORE, records_root: Path = D.RECORDS_ROOT, ingested_on: str | None = None,
+               log=print) -> dict:
+    """Read the agent's llm_results.json, run the same gate, resolver and writer as the CLI path."""
+    results_path = Path(results_path)
+    res = json.loads(results_path.read_text(encoding="utf-8"))
+    folder = results_path.parent
+    tasks_file = folder / "llm_tasks.json"
+    if not tasks_file.exists():
+        raise FileNotFoundError(f"{tasks_file} not found: put llm_results.json in the records folder that holds llm_tasks.json")
+    tasks = json.loads(tasks_file.read_text(encoding="utf-8"))
+    if res.get("doc_id") != tasks["doc_id"]:
+        raise ValueError(f"llm_results.json doc_id {res.get('doc_id')!r} does not match llm_tasks.json {tasks['doc_id']!r}")
+    step = res.get("language_step") or {}
+    missing_step = [k for k in ("agent", "session_id", "date") if not step.get(k)]
+    if missing_step:
+        raise ValueError(f"language_step lacks {missing_step}: store who did the language step (agent, session_id, date)")
+    doc = D.load_document(tasks["doc_id"], store)
+    ingested_on = ingested_on or dt.date.today().isoformat()
+    layout = build_layout(doc)
+    by_id = {c.id: c for c in layout.chunks}
+    cands = _regex_candidates(doc, layout)
+    n_regex = len(cands)
+    answered = {r.get("task_id"): r for r in res.get("results", [])}
+    unknown = [t for t in answered if t not in {x["task_id"] for x in tasks["tasks"]}]
+    rejected: list[dict] = [{"source": "llm", "reason": f"unknown task_id {t!r}", "candidate": None} for t in unknown]
+    n_items = 0
+    for t in tasks["tasks"]:
+        r = answered.get(t["task_id"])
+        for it in (r or {}).get("items", []):
+            n_items += 1
+            c, why = item_to_candidate(it, by_id)
+            if c is None:
+                rejected.append({"source": "llm", "reason": why, "candidate": it})
+            else:
+                cands.append(c)
+    answered_chunks = {c for t in tasks["tasks"] if t["task_id"] in answered for c in t["chunk_ids"]}
+    # code-built event candidates are only a fallback: where the language step read the chunk, its events replace them
+    cands = [c for c in cands if not (c.get("rule") == "event" and c["chunk"] in answered_chunks)]
+    missing = [t["task_id"] for t in tasks["tasks"] if t["task_id"] not in answered]
+    status = {"status": "done" if not missing else "partial", "reason": None if not missing else f"no answer for task(s) {missing}",
+              "language_step": {"mode": "agent", "agent": step["agent"], "session_id": step["session_id"], "date": step["date"],
+                                **({"seconds": step["seconds"]} if "seconds" in step else {})},
+              "regex_candidates": n_regex, "llm_items": n_items, "llm_chunks": sorted({c for t in tasks["tasks"] for c in t["chunk_ids"]}),
+              "llm_tasks": len(tasks["tasks"])}
+    return finalize(doc, layout, cands, status, folder=folder, ingested_on=ingested_on, llm_rejected=rejected, log=log)
 
 
 # ------------------------------------------------------------------ loader chain (CONTRACT.md, last section)

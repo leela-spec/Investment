@@ -219,7 +219,7 @@ def _classify(head: dict, text: str, doc: StoredDoc, section_ctx: str | None, pa
     title = head["title"]
     k = head["kind"]
     if k == "index":
-        return "index", "chart_analysis", ["regex"], None
+        return "index", "chart_analysis", ["regex", "llm"], None
     if k == "position":
         sub = "new_order" if section_ctx == "watchlist_section" else "open_position"
         return "single_stock", sub, ["regex", "llm"], None

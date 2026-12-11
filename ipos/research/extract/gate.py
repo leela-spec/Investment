@@ -201,7 +201,8 @@ def gate(cands: list[dict], layout: Layout, doc: StoredDoc, snapshot_events: dic
             "said_on": doc.received_date, "ingested_on": ingested_on, "expires_at": exp, "expiry_note": note if exp is None else note,
             "why_it_matters": c.get("why") or f"{c['entity']}: {c.get('ptype') or c['ht']} from the source.",
             "chunk_id": chunk.id, "proposed_type": c.get("ptype"), "type_fit": c.get("fit") or ("native" if not c.get("ptype") else "nearest"),
-            "claim_by": c.get("by") or "author", "levels": levels, "instrument": inst, "level_basis": c.get("basis"),
+            "claim_by": c.get("by") or "author", "levels": levels, "instrument": inst,
+            "level_basis": c.get("basis") or ("certificate_price_EUR" if any(l["basis"] == "certificate" for l in levels) else None),
             "extractor": c.get("source", "regex"),
         }
         if exp is not None:
@@ -231,7 +232,12 @@ def dedupe(cands: list[dict]) -> list[dict]:
         same = [k for k in kept if k["chunk"] == c["chunk"] and overlap(key(c), key(k))]
         dup = [k for k in same if (k.get("ptype") == c.get("ptype") or k["ht"] == c["ht"])]
         if dup:
-            continue
+            better = [k for k in dup if k.get("source") != c.get("source") and len(c.get("levels") or []) > len(k.get("levels") or [])
+                      and c["ht"] != "dated_risk_event"]
+            for k in better:                       # the same passage with more levels found: keep the richer record
+                kept.remove(k)
+            if not better:
+                continue
         kept.append(c)
     order = {id(c): i for i, c in enumerate(cands)}
     return sorted(kept, key=lambda c: order[id(c)])

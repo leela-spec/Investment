@@ -111,7 +111,7 @@ def processed_sources(records_root: Path = RECORDS_ROOT, route_folders: list[Pat
                 st = json.loads(ef.read_text(encoding="utf-8"))
             except ValueError:
                 st = {}
-            if st.get("status") in ("pending", "failed"):
+            if st.get("status") in ("pending", "failed", "awaiting_llm", "partial"):
                 continue                                  # an unfinished extraction does not count as processed
             src = st.get("source_doc") or {}
             for k in (src.get("sha256"), src.get("path")):
@@ -140,7 +140,7 @@ def extraction_state(doc: StoredDoc, records_root: Path = RECORDS_ROOT, processe
             status = json.loads(marker.read_text(encoding="utf-8")).get("status")
         except ValueError:
             status = None
-        if status in ("pending", "failed"):
+        if status in ("pending", "failed", "awaiting_llm", "partial"):
             return "pending"
     if (folder / "highlights.json").exists():
         return "done"

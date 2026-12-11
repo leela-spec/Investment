@@ -88,7 +88,7 @@ def test_router_chunks_and_kinds(store):
     assert layout.strategy == "headings"
     by_sub = {c.sub_kind: c for c in layout.chunks}
     assert by_sub["toc"].dropped_reason and not by_sub["toc"].extractors
-    assert by_sub["chart_analysis"].kind == "index" and by_sub["chart_analysis"].extractors == ["regex"]
+    assert by_sub["chart_analysis"].kind == "index" and by_sub["chart_analysis"].extractors == ["regex", "llm"]
     assert by_sub["open_position"].kind == "single_stock" and by_sub["open_position"].extractors == ["regex", "llm"]
     assert by_sub["calendar"].kind == "event" and "llm" in by_sub["calendar"].extractors
     assert by_sub["legal"].dropped_reason
@@ -483,3 +483,75 @@ def test_credential_from_dotenv_goes_to_subprocess_env_only(monkeypatch, tmp_pat
     assert seen["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-test-secret" and "FRED_API_KEY" not in seen["env"]
     assert not any("sk-test-secret" in str(c) for c in seen["cmd"])        # never on a command line
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in __import__("os").environ        # the process environment is not modified
+
+
+# ------------------------------------------------------------------ agent mode (default): prepare -> language step by an agent -> ingest
+def _agent_results(folder: Path, doc_id: str, items_for_task, *, step=None, drop_tasks=()):
+    tasks = json.loads((folder / "llm_tasks.json").read_text(encoding="utf-8"))
+    res = {"doc_id": doc_id, "language_step": step if step is not None else {"agent": "test-agent", "session_id": "s-1", "date": "2026-12-11"},
+           "results": [{"task_id": t["task_id"], "items": items_for_task(t)} for t in tasks["tasks"] if t["task_id"] not in drop_tasks]}
+    f = folder / "llm_results.json"
+    f.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
+    return f
+
+
+def test_prepare_writes_tasks_and_awaits_the_agent(store, tmp_path):
+    from ipos.research.extract.pipeline import prepare_document
+    rr = tmp_path / "records"
+    res = prepare_document("abababababab", store=store, records_root=rr, ingested_on="2026-12-11", log=lambda m: None)
+    f = res["folder"]
+    tasks = json.loads((f / "llm_tasks.json").read_text(encoding="utf-8"))
+    assert res["status"]["status"] == "awaiting_llm" and tasks["tasks"] and "instructions" in tasks and "schema" in tasks and "how_to" in tasks
+    assert all(t["prompt"].startswith("Report:") and t["chunk_ids"] for t in tasks["tasks"])
+    assert not (f / "highlights.json").exists()                          # nothing is published before the language step
+    assert json.loads((f / "extraction.json").read_text(encoding="utf-8"))["language_step"]["state"] == "awaiting"
+    assert D.pending_documents(store, rr) == [D.load_document("abababababab", store).doc_id]
+
+
+def test_ingest_runs_gate_resolver_and_stores_who_did_the_language_step(store, tmp_path):
+    from ipos.research.extract.pipeline import ingest_llm, prepare_document
+    rr = tmp_path / "records"
+    f = prepare_document("abababababab", store=store, records_root=rr, ingested_on="2026-12-11", log=lambda m: None)["folder"]
+    doc = D.load_document("abababababab", store)
+    cal = next(c.id for c in build_layout(doc).chunks if c.sub_kind == "calendar")
+    good = {"chunk_id": cal, "type": "dated_risk_event", "entity": "Hauptversammlung Tesla", "direction": "neutral",
+            "quote": "Am 3. Dezember findet außerdem die Hauptversammlung von Tesla statt", "claim_by": "author", "why_it_matters": "w",
+            "horizon": "3. Dezember"}
+    bad = dict(good, quote="Erfundener Satz ohne Beleg im Dokument")
+    results = _agent_results(f, doc.doc_id, lambda t: [good, bad] if cal in t["chunk_ids"] else [])
+    res = ingest_llm(results, store=store, records_root=rr, ingested_on="2026-12-11", log=lambda m: None)
+    ex = json.loads((f / "extraction.json").read_text(encoding="utf-8"))
+    assert res["status"]["status"] == "done" and ex["language_step"] == {"mode": "agent", "agent": "test-agent", "session_id": "s-1", "date": "2026-12-11"}
+    recs = json.loads((f / "highlights.json").read_text(encoding="utf-8"))
+    assert any(r["extractor"] == "llm" and r["expires_at"] == "2026-12-03" for r in recs) and (f / "resolved.json").exists()
+    assert any("quote" in x["reason"] for x in json.loads((f / "rejected.json").read_text(encoding="utf-8")))
+    assert D.pending_documents(store, rr) == []                           # finished: not pending any more
+
+
+def test_ingest_refuses_missing_provenance_and_marks_unanswered_tasks_partial(store, tmp_path):
+    from ipos.research.extract.pipeline import ingest_llm, prepare_document
+    rr = tmp_path / "records"
+    f = prepare_document("abababababab", store=store, records_root=rr, ingested_on="2026-12-11", log=lambda m: None)["folder"]
+    doc_id = D.load_document("abababababab", store).doc_id
+    with pytest.raises(ValueError, match="language_step"):
+        ingest_llm(_agent_results(f, doc_id, lambda t: [], step={"agent": "x"}), store=store, records_root=rr, log=lambda m: None)
+    f2 = _agent_results(f, doc_id, lambda t: [], drop_tasks={"T1"})
+    res = ingest_llm(f2, store=store, records_root=rr, ingested_on="2026-12-11", log=lambda m: None)
+    assert res["status"]["status"] == "partial" and "T1" in res["status"]["reason"]
+    assert D.pending_documents(store, rr) == [doc_id]                     # partial stays pending
+
+
+def test_cli_prepare_then_ingest(store, tmp_path, capsys):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rre", Path(__file__).resolve().parents[1] / "scripts" / "run_research_extraction.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rr = tmp_path / "records"
+    base = ["--store", str(store), "--records-root", str(rr), "--no-loader", "--ingested-on", "2026-12-11"]
+    assert mod.main(["--pending"] + base) == 0                            # agent mode: awaiting is normal, not a failure
+    assert "AWAITING language step" in capsys.readouterr().out
+    folder = next(rr.glob("*"))
+    doc_id = D.load_document("abababababab", store).doc_id
+    f = _agent_results(folder, doc_id, lambda t: [])
+    assert mod.main(["--ingest-llm", str(f)] + base) == 0
+    assert (folder / "highlights.json").exists()

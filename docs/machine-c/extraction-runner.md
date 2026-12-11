@@ -8,17 +8,27 @@ as_of: 2026-12-11
 
 # Research extraction runner
 
-**Bottom line:** `scripts/run_research_extraction.py` turns each stored research document (`data/research_documents/`) into records in the v2 format (`data/private/machine-c/records/<date>-<slug>/`) and then runs the loader chain. Code does the chunking, the tables, the levels and every check; a Sonnet call (`claude -p`) only reads the prose chunks. If Sonnet is unavailable the document is marked **extraction pending**, the chunks and the code-built records are stored, and the next run retries it. Nothing is invented to fill the gap.
+**Bottom line:** `scripts/run_research_extraction.py` turns each stored research document (`data/research_documents/`) into records in the v2 format (`data/private/machine-c/records/<date>-<slug>/`) and then runs the loader chain. Code does the chunking, the tables, the levels and every check. The language step (reading the prose chunks) is done by **an agent**: a Sonnet session started by the orchestrator. No Claude token and no `claude -p` from a scheduled task (owner ruling 2026-12-11). `--backend cli` keeps the `claude -p` route as an optional, off-by-default backend. Nothing is invented to fill a gap: a document waits as `awaiting_llm` (or `pending`) until the language step has run.
+
+## Agent mode: what the orchestrator does when a new document arrives
+
+1. The intake task stores the document; the scheduled job runs `scripts\run_research_extraction.py --pending`. Code extractors run and `<records folder>\llm_tasks.json` is written (status `awaiting_llm`; a document without prose chunks is finished at once).
+2. The orchestrator starts a Sonnet agent with the records folder path. The agent reads `llm_tasks.json` (`instructions`, `schema`, one `prompt` per task) and writes `llm_results.json` beside it, with `language_step` = agent, session id, date. Quotes verbatim, no invented numbers, no ISO dates.
+3. The agent (or the orchestrator) runs `scripts\run_research_extraction.py --ingest-llm <records folder>\llm_results.json`: same gate, resolver and loader chain; `extraction.json` stores who did the language step.
+4. Failures stay visible: a rejected item goes to `rejected.json` with the reason; an unanswered task makes the status `partial` (still pending); a document is never published half-read as done.
+5. Proof (Markt-Bericht, 2026-12-11): 7 tasks, 100 items written in 219 seconds by one agent, 142 records (44 from code, 98 from the language step), 0 rejected, 127 of 127 hand-built v2 records found, shared loader 295 of 295 verified.
 
 ## Run
 
 ```powershell
-.venv\Scripts\python.exe -I scripts\run_research_extraction.py --pending          # every stored document without finished records
+.venv\Scripts\python.exe -I scripts\run_research_extraction.py --pending --dry-run   # what would run, and why
+.venv\Scripts\python.exe -I scripts\run_research_extraction.py --pending             # code step + llm_tasks.json for every unfinished document
+.venv\Scripts\python.exe -I scripts\run_research_extraction.py --ingest-llm <folder>\llm_results.json
 .venv\Scripts\python.exe -I scripts\run_research_extraction.py --document 4ef87e016362 --records-name test-run --loader-out C:\temp\agg
-.venv\Scripts\python.exe -I scripts\run_research_extraction.py --list
+.venv\Scripts\python.exe -I scripts\run_research_extraction.py --backend cli --pending  # optional: language step through claude -p
 ```
 
-Exit codes: 0 done, 2 at least one document pending (Sonnet unavailable; reason in `extraction.json`), 1 error. A scheduler sees 2 as a failure, which is intended: a signed-out CLI must not stay silent.
+Exit codes: 0 ok (including `awaiting_llm`), 2 a document is pending because the cli backend or `--no-llm` left prose unread, 1 error. A document counts as processed when any records folder cites it (path or sha256 in a locator, or `source_doc` in `extraction.json`), so the hand-built route folders (R1, R2, R3, first-pass and v2 Markt-Bericht) are not run again.
 
 ## Pipeline (package `ipos/research/extract/`)
 
@@ -31,9 +41,9 @@ Exit codes: 0 done, 2 at least one document pending (Sonnet unavailable; reason 
 | Gate | `gate.py` | exact quote slice, `verify_pdf_quote` (PDF) or markdown line locator, 30 words, horizon/condition/magnitude found in the chunk, every level text found in the chunk and parsed by code, instrument id found in the chunk, dates by `dates.py`; failures go to `rejected.json` with the reason |
 | Output | `pipeline.py`, `landing.py` | `highlights.json`, `landing.json`, `resolved.json` (instrument resolver, `ipos/research/resolve.py`), `chunks.json`, `rejected.json`, `extraction.json`; then `aggregate.py`, `trace_page.py`, `build_page.py` |
 
-## Sonnet access: laptop today, server later
+## Optional backend `--backend cli`: Sonnet access
 
-The extraction will run on a server, unattended. Interactive sign-in (`claude auth login`) is a laptop convenience only. Use a credential in the environment of the scheduled job:
+Off by default. The extraction will run on a server, unattended; interactive sign-in (`claude auth login`) is a laptop convenience only. If this backend is ever used, give it a credential in the environment of the job:
 
 - `CLAUDE_CODE_OAUTH_TOKEN`: long-lived token from `claude setup-token` (subscription), created once on any machine. The script also reads this key (and `ANTHROPIC_API_KEY`) from the git-ignored repo `.env`, only those two keys, and passes them to the `claude` subprocess through its environment; the value is never printed or put on a command line.
 - `ANTHROPIC_API_KEY`: API billing; the runner then adds `--bare` (no CLAUDE.md, no hooks).
@@ -41,6 +51,6 @@ The extraction will run on a server, unattended. Interactive sign-in (`claude au
 
 ## Measured so far
 
-- Code only (no Sonnet), Markt-Bericht: 42 chunks, 55 records, 0 rejected, 2,6 seconds; finds 42 of the 127 hand-built v2 records (index 15 of 25, single stock 20 of 40, event 6 of 17, macro 0 of 27, sector 0 of 17).
-- Plumbing replay (a fake runner returns the golden prose records as if Sonnet had produced them; this tests the batching, mapping and gate, not Sonnet): 137 records, 0 rejected, 124 of 127 golden found, every kind covered; the loader chain accepts 155 of 155 records. The 3 misses sit in index chunks that carry no Sonnet call.
-- Sonnet prompts for this document: 7 batches, 53.180 prompt characters in total. Cost and time of live calls: not measured.
+- Code only, Markt-Bericht: 42 chunks, 55 records, 0 rejected, 2,6 seconds; finds 42 of the 127 hand-built v2 records (macro and sector 0).
+- Agent mode, Markt-Bericht (`records/2026-11-29-markt-bericht-agent`): 7 tasks over 31 chunks, 100 items written in 219 seconds, 142 records, 0 rejected. Against the hand-built v2 set: 127 found, 0 missed, 14 extra, every kind covered (event 17 found, index 25, macro 27, sector 17, single stock 40, other 1; all 8 proposed types). The shared loader (all record folders, owner page rebuilt) accepts 295 of 295 records. Caveat: the agent that did the language step also wrote the hand-built set, so this is not an independent measurement; a fresh agent will differ.
+- Cost: the language step runs inside a Sonnet agent session of the orchestrator; no API spend is measured by the runner.
