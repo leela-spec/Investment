@@ -7,6 +7,7 @@ from html import escape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
 _ap = argparse.ArgumentParser(description="Build research_flow.html and AGG.md from aggregate.json.")
 _ap.add_argument("--in", dest="inp", metavar="DIR", default=None, help="folder holding aggregate.json (default: private AGG folder)")
 _ap.add_argument("--out", metavar="DIR", default=None, help="output folder for research_flow.html and AGG.md (default: same as --in)")
@@ -100,8 +101,13 @@ def header():
            f'no expiry date: {n("counts", "records_no_expiry_date")}; still active: {n("counts", "records_active")}. '
            f'Snapshot as of {n("meta", "snapshot_as_of")}, {n("meta", "snapshot_age_days")} days old. '
            f'Contract check: {n("validation", "n_errors")} errors, {n("validation", "n_warnings")} warnings.')
+    types = ", ".join(f'{escape(t)} {n("counts", "records_by_type", t)}' for t in TYPES if C["records_by_type"][t] > 0)
+    sub2 = (f'By real type: {types}. Type fit: ' + ", ".join(f'{escape(k)} {n("counts", "records_by_type_fit", k)}' for k in C["records_by_type_fit"]) +
+            '. Format versions: ' + ", ".join(f'v{escape(k)} {n("counts", "records_by_format_version", k)}' for k in C["records_by_format_version"]) +
+            f'. Chart levels: {n("counts", "levels_total")} in {n("counts", "records_with_levels")} records, '
+            f'{n("counts", "levels_certificate")} of them certificate prices (not stock prices).')
     return (f'<h1>Research flow: where every piece of research lands</h1><p class="bl">{bl}</p>'
-            f'<p class="sub">{sub}</p>'
+            f'<p class="sub">{sub}</p><p class="sub">{sub2}</p>'
             '<p class="note">Information only. IPOS never places an order; the owner trades by hand. Code computes every number; the research text only says what the source said.</p>')
 
 
@@ -216,9 +222,10 @@ def matrix():
             cells.append(f'<td class="mx st-{sts[0]}" title="{escape(tip)}">{sts[0][0]}</td>')
             for i, l in ls:
                 det.append(f'<li><b>{s}</b> {st_badge(l["status"])} {escape(l["lands_as"])}<br><span class="sm">next reader: {escape(l["next_reader"])}'
-                           f'{" · owner decision needed" if l["owner_decision"] else ""}</span></li>')
+                           f'{" · owner decision needed" if l["owner_decision"] else ""}'
+                           f'{" · needs new slot " + escape(l["proposed_slot"]) if l.get("proposed_slot") else ""}</span></li>')
         rows.append(
-            f'<tr><th class="stick" scope="row"><span class="tag">{rid}</span> <span class="sm">{escape(r["highlight_type"])}</span><br>'
+            f'<tr><th class="stick" scope="row"><span class="tag">{rid}</span> <span class="sm">{escape(r["type"])}</span><br>'
             f'<span class="sm">{escape(short(r["quote"], 60))}</span></th>' + "".join(cells) +
             f'<td class="detc"><details><summary>{r["landing_count"]} landings{key(rp(rid, "landing_count"))}</summary><ul class="dl">{"".join(det)}</ul></details></td></tr>')
     foot = '<tr><th class="stick">landings per slot</th>' + "".join(
@@ -366,12 +373,97 @@ def missing():
         o.append(f'<tr><td><b>{b["slot"]}</b><br><span class="sm">{escape(b["group"])}</span></td><td>{escape(b["what"])}</td>'
                  f'<td><b>{b["n_records"]}</b>{key(bp+("n_records",))}<br><span class="sm">{escape(", ".join(b["records"]))}</span></td><td>{n(*bp, "landings")}</td></tr>')
     o.append("</tbody></table></div>")
+    if A["missing"]["proposed_slots"]:
+        o.append('<h3>New slots the version-2 landings propose (contract section 4; none exists in code)</h3><div class="scroll"><table><thead><tr><th>Slot</th><th>What the operator sees</th><th>Records</th><th>By type</th></tr></thead><tbody>')
+        for i, e in enumerate(A["missing"]["proposed_slots"]):
+            ep = ("missing", "proposed_slots", i)
+            o.append(f'<tr><td><b>{escape(e["slot"])}</b><br><span class="sm">{escape(e["group"])} · {escape(e["status_today"])}</span></td><td>{escape(e["what"])}</td>'
+                     f'<td><b>{e["n_records"]}</b>{key(ep+("n_records",))}</td><td>{escape(", ".join(f"{t} {c}" for t, c in e["types"].items()))}</td></tr>')
+        o.append("</tbody></table></div>")
     o.append(f'<details><summary>Owner decisions blocking a landing: {n("counts","owner_decisions_distinct")} distinct, on {n("counts","landings_with_owner_decision")} landings</summary><ol class="dl">')
     for i, d in enumerate(A["missing"]["owner_decisions"]):
         dp = ("missing", "owner_decisions", i)
         o.append(f'<li>{escape(d["decision"])} <span class="sm">({n(*dp, "n_records")} records; slots {escape(", ".join(d["slots"]))})</span></li>')
     o.append("</ol></details>")
     return "\n".join(o)
+
+
+# ------------------------------------------------------------------ instruments (one row per instrument)
+ROLES = ["support", "resistance", "target", "stop", "entry"]
+BASIS_TXT = {"underlying": "", "certificate": "certificate price", "VIX": "VIX points"}
+
+
+def level_html(lv, rid=None):
+    basis = (" " + badge("certificate price, not the stock", "bad")) if lv["certificate"] else \
+            ("" if lv["basis"] == "underlying" else " " + badge(BASIS_TXT.get(lv["basis"], lv["basis"]), "warn"))
+    return (f'<span class="lv"><b>{escape(lv.get("role", lv.get("kind", "")))}</b> {escape(str(lv["value_text"]))} {escape(str(lv["unit"]))}{basis}'
+            f'<span class="sm"> ({escape(lv["kind"])}{", " + escape(rid) if rid else ""})</span></span>')
+
+
+def levels_html(levels):
+    return "; ".join(level_html(lv) for lv in levels)
+
+
+def pdf_href(path, page):
+    pth = Path(path)
+    pth = pth if pth.is_absolute() else ROOT / pth
+    return pth.as_uri() + (f"#page={page}" if page else "")
+
+
+def instruments():
+    V = A["views"]["instruments"]
+    vp = ("views", "instruments")
+    resolved_note = (f'Grouped by <code>resolved.json</code> ({escape(", ".join(V["resolved_files"]))}{key(vp+("resolved_files",))}); rows from a folder without one show NOT RESOLVED YET.'
+                     if V["resolved_files"] else
+                     'No <code>resolved.json</code> yet: nothing is resolved, so every row shows NOT RESOLVED YET. Held, candidate and index groups appear once <code>ipos/research/resolve.py</code> has written one.')
+    notinstr = ", ".join(f'{escape(k)} {n(*vp, "not_instrument_by_type", k)}' for k in V["not_instrument_by_type"])
+    out = [f'<p class="note">One card per instrument (stock, index, commodity, FX, crypto) with every record about it from all sources. '
+           f'{n(*vp, "n_instruments")} instruments hold {n(*vp, "n_records_in_view")} records; {n(*vp, "n_records_not_instrument")} records are not about one instrument '
+           f'(macro, sector, event, whole market): {notinstr}; they stay in the other sections. {resolved_note} '
+           'Levels show the role (support, resistance, target, stop, entry) and their basis; a certificate price is the price of the product, not of the stock. '
+           'Every quote links to its PDF page. No levels are invented: each value is text copied from the source and checked by code.</p>']
+    last = None
+    for i, row in enumerate(V["rows"]):
+        rp_ = vp + ("rows", i)
+        if row["group"] != last:
+            last = row["group"]
+            out.append(f'<h3>{escape(last)} <span class="sm">{n(*vp, "groups", last)} instruments{key(vp+("groups", last))}</span></h3>')
+        ids = "; ".join(f'{escape(k)} {escape(", ".join(v))}' for k, v in row["ids_as_printed"].items())
+        who = escape(" ".join(x for x in (row.get("canonical"), row.get("ticker")) if x))
+        head = (f'<div class="row"><span class="tag">{escape(row["name"])}</span><span>{badge(row["kind"] or "kind unknown", "info")} {badge(row["group"], "ok" if row["group"] in ("HELD", "CANDIDATE", "UNIVERSE") else "warn" if row["group"] == "NOT RESOLVED YET" else "info")}'
+                f'{" " + badge("mixed directions", "warn") if row["mixed_directions"] else ""}'
+                f'{" " + badge("certificate levels", "warn") if row["has_certificate_levels"] else ""}</span></div>'
+                f'<p class="sm">{who + " · " if who else ""}{n(*rp_, "n_records")} records: '
+                + ", ".join(f'{escape(t)} {c}' for t, c in row["types"].items())
+                + f' · directions: ' + ", ".join(f'{escape(d)} {c}' for d, c in row["directions"].items())
+                + (f' · claim by: {escape(", ".join(row["claim_by"]))}' if row["claim_by"] else "")
+                + f'{key(rp_)}' + (f'<br>ids as printed: {ids}' if ids else "") + "</p>")
+        if row["n_levels"]:
+            lv = '<div class="lvs">'
+            for role in ROLES:
+                for x in row["levels_by_role"].get(role, []):
+                    cert = badge("certificate price", "bad") if x["certificate"] else (badge("VIX points", "warn") if x["basis"] == "VIX" else "")
+                    lv += f'<span class="lv"><b>{role}</b> {escape(str(x["value_text"]))} {escape(str(x["unit"]))} {cert}<span class="sm"> {escape(x["kind"])}, {escape(x["record_id"])}</span></span>'
+            ref = row["levels_by_role"].get("reference", [])
+            if ref:
+                lv += f'<details><summary class="sm">{len(ref)} reference levels (last, close, high, low, moving averages)</summary>' + \
+                      "".join(f'<span class="lv">{escape(str(x["value_text"]))} {escape(str(x["unit"]))}<span class="sm"> {escape(x["kind"])}, {escape(x["record_id"])}</span></span>' for x in ref) + "</details>"
+            lv += "</div>"
+        else:
+            lv = '<p class="sm">no levels in the source for this instrument</p>'
+        rows = ""
+        for j, x in enumerate(row["records"]):
+            xp = rp_ + ("records", j)
+            ex = expiry_badge(x["id"]) if x["id"] in RI else ""
+            rows += (f'<tr><td><a href="#rec-{escape(x["id"])}">{escape(x["id"])}</a></td><td>{escape(x["type"])}</td>'
+                     f'<td><b>{escape(x["direction"])}</b>{key(xp+("direction",))}</td>'
+                     f'<td>{levels_html(x["levels"]) if x["levels"] else "<span class=sm>none</span>"}</td>'
+                     f'<td>{escape(x["claim_by"] or "")}</td><td>{escape(x["said_on"] or "not stated")}</td><td>{ex}</td>'
+                     f'<td class="q">“{escape(short(x["quote"], 140))}”<br><a href="{escape(pdf_href(x["path"], x["page"]))}">{escape(Path(x["path"]).name)}{", p. " + str(x["page"]) if x["page"] else ""}</a>'
+                     f'{" " + badge("quote verified", "ok") if x["verified"] else " " + badge("NOT VERIFIED", "bad")}</td></tr>')
+        out.append(f'<div class="card inst">{head}{lv}<div class="scroll"><table class="it"><thead><tr><th>Record</th><th>Type</th><th>Direction</th><th>Levels</th>'
+                   f'<th>Claim by</th><th>Said on</th><th>Expires</th><th>Quote and PDF page</th></tr></thead><tbody>{rows}</tbody></table></div></div>')
+    return "\n".join(out)
 
 
 # ------------------------------------------------------------------ g) records
@@ -397,12 +489,15 @@ def records():
             o.append(f'<div class="srchd" style="grid-column:1/-1"><b>Source {escape(last_route)}: {escape(r["source"]["title"])}</b>{trace_link(last_route)}</div>')
         where = (f'segment {loc["segment_id"]}, t_start {loc["t_start"]} s' if "segment_id" in loc else f'p. {loc["page"]}' if "page" in loc else f'line {loc["line"]}')
         o.append(
-            f'<div class="card" id="rec-{rid}"><div class="row"><span class="tag">{rid} · {escape(r["highlight_type"])}</span><span>{badge(r["route"], "info")} {ver_badge(rid)}</span></div>'
+            f'<div class="card" id="rec-{rid}"><div class="row"><span class="tag">{rid} · {escape(r["type"])}</span><span>{badge(r["route"], "info")} {ver_badge(rid)}</span></div>'
             f'<p class="sm">{escape(r["source"]["title"])} ({escape(r["source"]["kind"])}) · about {escape(r["entity"])} · direction <b>{escape(r["direction"])}</b>{key(rp(rid,"direction"))}'
+            + (f' · claim by {escape(r["claim_by"])}{key(rp(rid,"claim_by"))}' if r.get("claim_by") else "")
+            + (f' · type fit {escape(r["type_fit"])}' + (f' (nearest of the 7: {escape(r["highlight_type"])})' if r["type"] != r["highlight_type"] else "") if r.get("type_fit") and r["type_fit"] != "native" else "")
             + (f' · number: {escape(r["magnitude"])}{key(rp(rid,"magnitude"))}' if r["magnitude"] else "")
             + (f' · said on {escape(r["said_on"])}{key(rp(rid,"said_on"))}' if r["said_on"] else " · said on: not stated")
             + f'</p><blockquote>“{escape(r["quote"])}”<br><span class="sm">{escape(loc["path"])}, {where}{key(rp(rid,"locator"))}</span></blockquote>'
-            f'<p class="sm">expiry: {expiry_badge(rid)}<br>{escape(r["expiry_note"] or "")}</p><p class="why">{escape(r["why_it_matters"])}</p>'
+            + (f'<p class="sm">levels: {levels_html(r["levels"])}{key(rp(rid,"levels"))}</p>' if r["levels"] else "")
+            + f'<p class="sm">expiry: {expiry_badge(rid)}<br>{escape(r["expiry_note"] or "")}</p><p class="why">{escape(r["why_it_matters"])}</p>'
             f'<p class="sm">lands in {n("records", RI[rid], "landing_count")} slots: '
             + " ".join(badge(f"{k} {v}", {"EXISTS": "ok", "UNUSED": "warn", "BUILD": "bad"}[k]) for k, v in r["statuses"].items()) + f'{key(rp(rid,"statuses"))}</p></div>')
     return '<div class="cards">' + "".join(o) + "</div>"
@@ -437,6 +532,8 @@ th.rot{padding:3px 2px;text-align:center}th.rot span{writing-mode:vertical-rl;tr
 .cmp .q{color:var(--mut);font-size:.8rem;list-style:none;margin-left:-1rem}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}blockquote{margin:.4rem 0;padding:.2rem .6rem;border-left:3px solid var(--acc)}.why{margin:.3rem 0}
 .pt td ul{margin:.1rem;padding-left:1rem}.legend{margin:.4rem 0}
+.inst{margin:.5rem 0}.lvs{display:flex;flex-wrap:wrap;gap:4px 10px;margin:.3rem 0}.lv{border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--bg);font-size:.82rem}
+table.it th,table.it td{font-size:.78rem}table.it td.q{min-width:260px}
 @media (max-width:480px){body{padding:8px;font-size:14px}h1{font-size:1.15rem}}
 """
 
@@ -444,8 +541,10 @@ th.rot{padding:3px 2px;text-align:center}th.rot span{writing-mode:vertical-rl;tr
 def page():
     html = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>IPOS research flow: routes R1, R2, R3</title><style>{CSS}</style></head><body>
+<meta name="color-scheme" content="light dark"><title>IPOS research flow: records, instruments, landings</title><style>{CSS}</style></head><body>
 {header()}
+<h2>Instruments: every record about each stock, index, commodity and currency</h2>
+{instruments()}
 <h2>Flow: sources → records → slots → owner</h2>
 {flow_svg()}
 <h2>Landing matrix: every record × every slot used</h2>
@@ -481,7 +580,10 @@ def agg_md():
     L.append("## Counts\n")
     L.append("| Count | Value |\n|---|---|")
     L.append(f"| Records per route | {', '.join(f'{k} {v}' for k, v in C['records_by_route'].items())} |")
-    L.append(f"| Records per highlight type | {', '.join(f'{k} {v}' for k, v in C['records_by_type'].items())} |")
+    L.append(f"| Records per real type (proposed_type, else highlight_type) | {', '.join(f'{k} {v}' for k, v in C['records_by_type'].items() if v)} |")
+    L.append(f"| Type fit / format version | {', '.join(f'{k} {v}' for k, v in C['records_by_type_fit'].items())}; {', '.join(f'v{k} {v}' for k, v in C['records_by_format_version'].items())} |")
+    L.append(f"| Chart levels | {C['levels_total']} in {C['records_with_levels']} records; {C['levels_certificate']} certificate prices; by role {', '.join(f'{k} {v}' for k, v in C['levels_by_role'].items())} |")
+    L.append(f"| Instrument view | {A['views']['instruments']['n_instruments']} instruments, {A['views']['instruments']['n_records_in_view']} records; groups {', '.join(f'{k} {v}' for k, v in A['views']['instruments']['groups'].items())} |")
     L.append(f"| Landings per slot | {', '.join(f'{k} {v}' for k, v in C['landings_by_slot'].items())} |")
     L.append(f"| Landings per consumer | {', '.join(f'{k} {v}' for k, v in C['landings_by_consumer'].items())} |")
     L.append(f"| Landings per status | {', '.join(f'{k} {v}' for k, v in C['landings_by_status'].items())} |")

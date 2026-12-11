@@ -83,6 +83,34 @@ def slot_key(s):
 ST_CLS = {"EXISTS": "ok", "UNUSED": "warn", "BUILD": "bad"}
 ST_LTR = {"EXISTS": "E", "UNUSED": "U", "BUILD": "B"}
 
+V2_FIELDS = ("proposed_type", "type_fit", "claim_by", "levels", "instrument", "level_basis", "chunk_id")
+ROLE_WORDS = (("stop", "stop"), ("invalidation", "stop"), ("target", "target"), ("resistance", "resistance"), ("support", "support"))
+
+
+def real_type(r):
+    return r.get("proposed_type") or r["highlight_type"]
+
+
+def level_role(kind):
+    k = kind.lower()
+    for w, role in ROLE_WORDS:
+        if w in k:
+            return role
+    return "entry" if k.startswith("entry") else "reference"
+
+
+def levels_cell(r):
+    out = []
+    for lv in r.get("levels") or []:
+        cert = " " + badge("certificate price, not the stock", "bad") if lv.get("basis") == "certificate" else (
+            " " + badge("VIX points", "warn") if lv.get("basis") == "VIX" else "")
+        out.append(f"<b>{level_role(lv['kind'])}</b> {escape(str(lv['value_text']))} {escape(str(lv['unit']))}{cert}"
+                   f" <span class='sm'>({escape(lv['kind'])}; value {escape(str(lv['value']))}; in quote: {'yes' if lv.get('in_quote') else 'no'}; chunk {escape(str(lv.get('source_chunk')))})</span>")
+    return "<br>".join(out)
+
+
+PROP_ID = lambda l: (l.get("proposed_slot") or "").split()[0] if l.get("proposed_slot") else None  # noqa: E731
+
 # ------------------------------------------------------------------ locate documents
 locs = {}
 for r in RECS:
@@ -201,6 +229,15 @@ for l in LANDS:
 for _s in CONSUMER_OF:  # slots whose contract meaning is the forecast scorecard form their own destination column
     if "scorecard" in (SLOTDEF.get(_s) or {}).get("what", "").lower():
         CONSUMER_OF[_s] = "Scorecard"
+PROP_SLOTS = sorted({PROP_ID(l) for l in LANDS if PROP_ID(l)}, key=slot_key)
+GROUP_CONSUMER = {"Machine A": "MachineA", "Machine B": "MachineB", "Report": "Report"}
+
+
+def prop_consumer(s):
+    g = (SLOTDEF.get(s) or {}).get("group")
+    return GROUP_CONSUMER.get(g) or ("MachineA" if s.startswith("A") else "MachineB" if s.startswith("B") else "Report")
+
+
 GROUPS = [("MachineA", "Machine A"), ("MachineB", "Machine B"), ("Report", "Report panels"), ("Scorecard", "Scorecard")]
 
 # ------------------------------------------------------------------ views
@@ -292,6 +329,13 @@ STATUS_LABEL = {"worked": "worked", "standin": "manual stand-in", "broken": "bro
 nrec = len(RECS)
 BOTTOM = (f"{nrec} records; {len(LANDS)} landings: {LC['EXISTS']} slots exist in code, {LC['BUILD']} need building, "
           f"{LC['UNUSED']} unused; loaded by the weekly run: {LOADED_WEEKLY}; shown today in: {shown_text()}.")
+TYPE_COUNT = {}
+for _r in RECS:
+    TYPE_COUNT[real_type(_r)] = TYPE_COUNT.get(real_type(_r), 0) + 1
+N_LEVELS = sum(len(_r.get("levels") or []) for _r in RECS)
+N_CERT = sum(1 for _r in RECS for _lv in (_r.get("levels") or []) if _lv.get("basis") == "certificate")
+TYPE_LINE = ("Real types: " + ", ".join(f"{k} {v}" for k, v in sorted(TYPE_COUNT.items(), key=lambda kv: -kv[1]))
+             + f". Levels: {N_LEVELS}, of which {N_CERT} certificate prices. Proposed new slots: " + (", ".join(PROP_SLOTS) or "none") + ".")
 SAID = sorted({r["said_on"] for r in RECS if r.get("said_on")})
 INGESTED = sorted({r["ingested_on"] for r in RECS if r.get("ingested_on")})
 
@@ -399,11 +443,25 @@ for r in RECS:
     fields = [(k, r.get(k)) for k in ("id", "highlight_type", "entity", "direction", "magnitude", "horizon", "condition",
                                       "stated_confidence", "said_on", "ingested_on", "expires_at")]
     ft = "".join(f"<tr><th>{k}</th><td>{escape(str(v)) if v is not None else '<span class=sm>null</span>'}</td></tr>" for k, v in fields)
+    if any(k in r for k in V2_FIELDS):
+        ft += (f"<tr><th>real type</th><td><b>{escape(real_type(r))}</b> <span class='sm'>(type_fit {escape(str(r.get('type_fit')))}; "
+               f"nearest of the 7: {escape(r['highlight_type'])})</span></td></tr>")
+        ft += f"<tr><th>claim_by</th><td>{escape(str(r.get('claim_by'))) if r.get('claim_by') else '<span class=sm>null</span>'}</td></tr>"
+        if r.get("chunk_id"):
+            ft += f"<tr><th>chunk_id</th><td>{escape(r['chunk_id'])}</td></tr>"
+        if r.get("levels"):
+            ft += f"<tr><th>levels</th><td>{levels_cell(r)}</td></tr>"
+        ins = r.get("instrument")
+        if isinstance(ins, dict):
+            ids = "; ".join(f"{escape(k)} {escape(', '.join(v) if isinstance(v, list) else str(v))}" for k, v in (ins.get('ids_as_printed') or {}).items())
+            ft += f"<tr><th>instrument</th><td>{escape(str(ins.get('name')))}<br><span class='sm'>ids as printed: {ids or 'none'}</span></td></tr>"
+        if r.get("level_basis"):
+            ft += f"<tr><th>level_basis</th><td>{badge(r['level_basis'], 'bad')}</td></tr>"
     ft += f"<tr><th>expiry_note</th><td>{escape(r.get('expiry_note') or '') or '<span class=sm>null</span>'}</td></tr>"
     ft += f"<tr><th>why_it_matters</th><td>{escape(r.get('why_it_matters') or '')}</td></tr>"
     ft += (f"<tr><th>locator</th><td>{escape(loc.get('path', ''))}, page {escape(str(loc.get('page')))}, chars "
            f"{escape(str(loc.get('start_char')))}-{escape(str(loc.get('end_char')))}<br><span class='sm'>sha256 <code>{escape(str(loc.get('sha256')))}</code></span><br>{pagelink}</td></tr>")
-    cards.append(f'<div class="card" id="rec-{escape(r["id"])}"><div class="row"><b class="tag">{escape(r["id"])} &middot; {escape(r["highlight_type"])}</b>'
+    cards.append(f'<div class="card" id="rec-{escape(r["id"])}"><div class="row"><b class="tag">{escape(r["id"])} &middot; {escape(real_type(r))}</b>'
                  f'<span>{badge("manual stand-in", "warn")}</span></div>'
                  f'<blockquote>{escape(r["quote"])}</blockquote><table class="kv">{ft}</table></div>')
 body = ("<p>Who dissected: " + badge("manual stand-in", "warn") + f" The {nrec} records were written by a hand-run stand-in"
@@ -427,6 +485,38 @@ for r in RECS:
 body = (f"<p>Re-run now: <code>verify_pdf_quote(extract_pdf(pdf), quote)</code> (whitespace-only normalisation, never fuzzy). "
         f"Result: <b>{N_VER} of {nrec}</b> verified. A record is verified when the quote is found, the page equals the record's page, and the file sha256 equals the locator sha256.</p>"
         f"<table><thead><tr><th>Record</th><th>Quote found</th><th>Page match</th><th>sha256 match</th><th>Char range match</th><th>Result</th><th>Detail</th></tr></thead><tbody>{rows}</tbody></table>")
+LV_ROWS, LV_BAD = "", 0
+N_LEVELS_ALL = sum(len(r.get("levels") or []) for r in RECS)
+CHUNKS = {}
+if (DIR / "chunks.json").is_file():
+    CHUNKS = {c["id"]: c for c in json.loads((DIR / "chunks.json").read_text(encoding="utf-8")).get("chunks", [])}
+
+
+def _ns(t):
+    return re.sub(r"\s+", "", t)
+
+
+for r in RECS:
+    d = DOCS.get((r.get("locator") or {}).get("path"))
+    for lv in r.get("levels") or []:
+        vt = _ns(str(lv["value_text"]))
+        where = "NOT FOUND"
+        if vt in _ns(r["quote"]):
+            where = "quote"
+        elif d is not None and not isinstance(d, str):
+            pages = (CHUNKS.get(lv.get("source_chunk")) or {}).get("pages") or [(r.get("locator") or {}).get("page")]
+            hit = [p for p in pages if isinstance(p, int) and 1 <= p <= len(d.pages) and vt in _ns(d.pages[p - 1].text)]
+            if hit:
+                where = "page " + ", ".join(map(str, hit))
+        LV_BAD += where == "NOT FOUND"
+        LV_ROWS += (f"<tr><td><a href='#rec-{escape(r['id'])}'>{escape(r['id'])}</a></td><td>{escape(level_role(lv['kind']))} <span class='sm'>({escape(lv['kind'])})</span></td>"
+                    f"<td>{escape(str(lv['value_text']))} {escape(str(lv['unit']))}</td><td>{escape(str(lv['basis']))}"
+                    f"{' ' + badge('certificate price', 'bad') if lv['basis'] == 'certificate' else ''}</td>"
+                    f"<td>{badge(where, 'ok') if where != 'NOT FOUND' else badge(where, 'bad')}</td></tr>")
+if LV_ROWS:
+    body += (f"<h3>Levels check</h3><p>Each level's <code>value_text</code> is looked up now in the quote, else in the pages of its chunk "
+             f"(whitespace ignored). Not found: <b>{LV_BAD}</b> of {N_LEVELS_ALL}.</p>"
+             f"<table><thead><tr><th>Record</th><th>Role</th><th>Value as printed</th><th>Basis</th><th>Found in</th></tr></thead><tbody>{LV_ROWS}</tbody></table>")
 section("s4", "4. Verify quotes", body)
 
 
@@ -485,15 +575,24 @@ section("s5", "5. Numbers resolved from the snapshot", body)
 byrs = {(l["record_id"], l["slot"]): [] for l in LANDS}
 for l in LANDS:
     byrs[(l["record_id"], l["slot"])].append(l)
-head1 = "".join(f"<th colspan='{len([s for s in SLOTS_USED if CONSUMER_OF[s] == c])}' class='grp'>{lab}</th>"
-                for c, lab in GROUPS if any(CONSUMER_OF[s] == c for s in SLOTS_USED))
+COLS_OF = {c: [s for s in SLOTS_USED if CONSUMER_OF[s] == c] + [("*" + s) for s in PROP_SLOTS if prop_consumer(s) == c and s not in SLOTS_USED]
+           for c, _ in GROUPS}
+head1 = "".join(f"<th colspan='{len(COLS_OF[c])}' class='grp'>{lab}</th>" for c, lab in GROUPS if COLS_OF[c])
 head1 += "<th rowspan='2'>Loaded by the weekly run today?</th>"
-cols = [s for c, _ in GROUPS for s in SLOTS_USED if CONSUMER_OF[s] == c]
-head2 = "".join(f"<th class='rot' title='{escape((SLOTDEF.get(s) or {}).get('what', ''))}'><span>{escape(s)}</span></th>" for s in cols)
+cols = [s for c, _ in GROUPS for s in COLS_OF[c]]
+head2 = "".join(f"<th class='rot' title='{escape((SLOTDEF.get(s.lstrip('*')) or {}).get('what', ''))}{' (proposed, not in code)' if s.startswith('*') else ''}'><span>{escape(s)}</span></th>" for s in cols)
 mrows = ""
 for r in RECS:
     tds = ""
     for s in cols:
+        if s.startswith("*"):
+            pl = [l for l in LANDS if l["record_id"] == r["id"] and PROP_ID(l) == s[1:]]
+            if pl:
+                tip = "&#10;".join(escape(f"proposed slot {l['proposed_slot']}: {l['lands_as']}") for l in pl)
+                tds += f"<td class='mx st-PROP' title='{tip}'>P</td>"
+            else:
+                tds += "<td class='mx empty'>&middot;</td>"
+            continue
         ls = byrs.get((r["id"], s))
         if not ls:
             tds += "<td class='mx empty'>&middot;</td>"
@@ -507,7 +606,8 @@ for r in RECS:
         f"<li><b>{escape(l['slot'])}</b> ({escape(l['consumer'])}) {badge(l['status'], ST_CLS[l['status']])} {escape(l['lands_as'])}"
         f"<br><span class='sm'>next reader: {escape(l['next_reader'])}"
         + (f"; numbers needed: {escape(', '.join(l['numbers_needed']))}" if l.get("numbers_needed") else "")
-        + (f"; owner decision: {escape(str(l['owner_decision']))}" if l.get("owner_decision") else "") + "</span></li>"
+        + (f"; owner decision: {escape(str(l['owner_decision']))}" if l.get("owner_decision") else "")
+        + (f"; <b>proposed slot {escape(l['proposed_slot'])}</b> (not in code)" if l.get("proposed_slot") else "") + "</span></li>"
         for l in LANDS if l["record_id"] == r["id"])
     cnt = {k: sum(1 for l in LANDS if l["record_id"] == r["id"] and l["status"] == k) for k in LC}
     details += (f"<details><summary><b>{escape(r['id'])}</b>: {cnt['EXISTS']} EXISTS, {cnt['UNUSED']} UNUSED, {cnt['BUILD']} BUILD</summary>"
@@ -519,7 +619,8 @@ body = (f"<p class='sm'>Cell = status of the landing (E/U/B); hover a cell for l
         f"Slot meanings: <code>orchestration/machine-c-runs/CONTRACT.md</code> section 4.</p>"
         f"<ul class='dl'><li>{badge('EXISTS', 'ok')} the slot exists in today's code and can hold or show this.</li>"
         f"<li>{badge('UNUSED', 'warn')} the mechanism exists but nothing reads it for research records.</li>"
-        f"<li>{badge('BUILD', 'bad')} the slot does not exist yet; code must be written.</li></ul>"
+        f"<li>{badge('BUILD', 'bad')} the slot does not exist yet; code must be written.</li>"
+        f"<li><span class='b info'>P</span> the landing names a new slot in <code>proposed_slot</code> (columns marked *): the cell in the nearest existing slot is shown as before, the star column shows what the record really needs.</li></ul>"
         f"<div class='scroll'><table class='mtx'><thead><tr><th rowspan='2'>Record</th>{head1}</tr><tr>{head2}</tr></thead><tbody>{mrows}</tbody></table></div>"
         f"<p class='sm'>{basis}</p>{details}")
 section("s6", "6. Landing: record x destination", body)
@@ -571,7 +672,7 @@ table.kv th{width:170px;background:#f4f6f8;font-weight:600}.num{text-align:right
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:10px}.card{border:1px solid #d5dbe1;border-radius:8px;padding:8px 10px;background:#fbfcfd}
 .row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.tag{color:#1f5fbf}
 blockquote{margin:.4rem 0;padding:6px 10px;border-left:3px solid #1f5fbf;background:#f4f6f8;font-size:.9rem}
-.mtx th,.mtx td{padding:2px 4px}.mx{text-align:center;width:28px;font-weight:700}.mx.empty{color:#cfd5db}.mx.st-EXISTS{background:#dcfce7;color:#1a7f37}.mx.st-UNUSED{background:#fff1c2;color:#7a5200}.mx.st-BUILD{background:#fee4e2;color:#b42318}
+.mtx th,.mtx td{padding:2px 4px}.mx{text-align:center;width:28px;font-weight:700}.mx.empty{color:#cfd5db}.mx.st-EXISTS{background:#dcfce7;color:#1a7f37}.mx.st-UNUSED{background:#fff1c2;color:#7a5200}.mx.st-BUILD{background:#fee4e2;color:#b42318}.mx.st-PROP{background:#e3edff;color:#1f5fbf}.b.info{background:#e3edff;color:#1f5fbf}
 th.rot span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:.72rem}th.grp{text-align:center}.stick{white-space:nowrap}
 ul.dl{margin:.3rem 0;padding-left:1.1rem}ul.dl li{margin:.25rem 0}details summary{cursor:pointer;margin:.3rem 0}
 """
@@ -580,7 +681,7 @@ nav = " &middot; ".join(f'<a href="#s{i}">{t}</a>' for i, t in enumerate(
     ["Arrive", "Extract", "Dissect", "Verify", "Numbers", "Landing", "Shown"], 1))
 head = (f"<h1>Document trace: {escape(DOCNAME)}</h1>"
         f"<p class='sm'>Records folder {link(DIR)} &middot; said on {escape(', '.join(SAID) or 'not stated')} &middot; ingested on {escape(', '.join(INGESTED) or 'not stated')}</p>"
-        f"<p class='bl'>{escape(BOTTOM)}</p><p class='sm'>Information only. IPOS never places an order; the owner trades by hand.</p>"
+        f"<p class='bl'>{escape(BOTTOM)}</p><p class='sm'>{escape(TYPE_LINE)}</p><p class='sm'>Information only. IPOS never places an order; the owner trades by hand.</p>"
         f"{FLOW}<p>{LEGEND}</p><p class='sm'>Jump: {nav}</p>")
 html = (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
         f"<title>Document trace: {escape(DOCNAME)}</title><style>{CSS}</style></head><body>{head}\n" + "\n".join(S) + FOOT + "</body></html>")
