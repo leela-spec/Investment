@@ -186,3 +186,14 @@ def test_repo_config_targets_exist_in_repo_configs(labels):
         for t in ts:
             if t.get("id"):
                 assert labels.get(t["kind"], t["id"]), f"{cls}: {t['kind']} {t['id']} not found"
+
+
+def test_sentiment_is_contrarian_and_valuation_is_unscored(wh):
+    fear = rec(id="F", highlight_type="growth_recession", entity="US EQUITIES", direction="down", proposed_type="sentiment_reading",
+               stated_confidence="extremen Angst")
+    out = build([fear], wh)["markers"]
+    assert [(m["target_id"], m["score"]) for m in out] == [("EquityRisk", 90)]        # fear = bullish bias (playbook), polarity -1
+    plain = build([rec(id="G", highlight_type="growth_recession", entity="US EQUITIES", direction="down")], wh)["markers"]
+    assert [(m["target_id"], m["score"]) for m in plain] == [("EquityRisk", 30)]
+    val = build([rec(id="V", highlight_type="sector_call", entity="S&P 500", direction="down", proposed_type="valuation_reading")], wh)["markers"]
+    assert {m["score"] for m in val} == {50} and "valuation" in val[0]["score_reason"]

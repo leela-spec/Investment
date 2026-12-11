@@ -12,6 +12,23 @@
 #             (rates up = -1 for RatesLiquidity, Liquidity, DFF, DGS10: registry higher_is_better false / policy tightness)
 #   strength: strong when the source's own words are in strong_words (and the claim has no condition), else mild
 # Never guess: a record with no rule and no resolver class is listed as unmapped with the reason.
+#
+# GROUNDING (qmd collections ipos-authority, ipos-playbook, ipos-former-architecture-notes; checked 2026-12-11):
+#  - Orientation 100 = favorable: configs/registry.yaml:3 ("relative to risk-on / supportive") and
+#    qmd://ipos-former-architecture-notes/machine-a/research-pack/configs/contradictions.yaml:4-6 ("Scores are 0-100,
+#    higher = more risk-on/supportive for that module"); inversion for higher_is_better false: research-pack/methods/scoring.py:10-15.
+#  - Module meaning, from the contradiction predicates (same file, lines 14-38): RatesLiquidity <= 35 = "rates/liquidity
+#    conditions look tight"; GrowthRisk <= 30 = "elevated recession risk" (so growth up = favorable); Credit <= 40 = stress;
+#    Liquidity >= 65 = "central-bank liquidity supportive"; also qmd://ipos-authority/IPOS Blueprint.md:404-413, tilt 426-429.
+#  - Series polarity: registry.yaml:115 DTWEXBGS "strong USD = risk-off"; :223 DFF "policy tightness" (rate up = unfavorable);
+#    :177-184 WALCL "QE/QT proxy", :236 WRESBAL "more reserves = looser" (Liquidity module); :336 EURUSD "USD inverse".
+#  - Liquidity = central-bank balance sheet / QE: qmd://ipos-authority/Everything from this chat.md:21. The policy_rate rule
+#    maps a hawkish rates claim onto Liquidity too because the owner asked for it (2026-12-11 example: rising rates and the Fed
+#    stopping its buying -> Liquidity about 10); the sources ground RatesLiquidity and DFF directly, Liquidity less directly.
+#  - Sentiment readings are CONTRARIAN at extremes (fear = bullish bias, greed = caution):
+#    qmd://ipos-playbook/modules/SENTIMENT_POSITIONING.md:27-40. Rule sentiment_contrarian applies it (polarity -1).
+#  - The playbook has no valuation module (qmd search "valuation" -c ipos-playbook: no hit), so valuation_reading records
+#    get score 50 (unscored_proposed_types) instead of a guessed direction.
 
 scoring:
   strong: 40            # 50 +/- 40 -> 10 or 90
@@ -19,6 +36,8 @@ scoring:
   strong_words: ["nahezu sicher", "almost certain", "extrem", "extreme", "sehr", "very", "certain", "sicher", "clearly", "eindeutig"]
   unfavorable_max: 40   # colour: <= 40 red
   favorable_min: 60     # colour: >= 60 green
+  unscored_proposed_types:   # record type -> reason for score 50 (no source grounds a direction)
+    valuation_reading: "valuation reading: the direction describes the ratio, not an expected return; no playbook module maps it"
 
 lifecycle:
   default_active_days: 28    # a dated record without expires_at stays active this many days after said_on
@@ -72,9 +91,16 @@ rules:
     types: [inflation]
     targets:
       - {kind: module, id: RatesLiquidity, polarity: -1}
+  - id: sentiment_contrarian            # SENTIMENT_POSITIONING.md:27-40: fear at an extreme = bullish bias
+    proposed_types: [sentiment_reading]
+    types: [growth_recession]
+    entity_any: [EQUITIES]
+    targets:
+      - {kind: module, id: EquityRisk, polarity: -1}
   - id: equity_sentiment
     types: [growth_recession]
     entity_any: [EQUITIES]
+    proposed_types_none: [sentiment_reading]
     targets:
       - {kind: module, id: EquityRisk, polarity: 1}
   - id: growth

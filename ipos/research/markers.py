@@ -117,6 +117,9 @@ def strength_of(rec: dict[str, Any], cfg: dict[str, Any]) -> tuple[str, int]:
 
 
 def score_marker(direction: str, polarity: int, rec: dict[str, Any], cfg: dict[str, Any]) -> tuple[int, str, str]:
+    unscored = cfg["scoring"].get("unscored_proposed_types", {}).get(rec.get("proposed_type"))
+    if unscored:
+        return 50, unscored, "none"
     sign = _SIGN.get(direction, 0)
     label, amount = strength_of(rec, cfg)
     if sign == 0:
@@ -139,6 +142,11 @@ def _rule_hits(rule: dict[str, Any], rec: dict[str, Any]) -> bool:
     if rule.get("entity_any") and not any(s.lower() in ent for s in rule["entity_any"]):
         return False
     if rule.get("entity_none") and any(s.lower() in ent for s in rule["entity_none"]):
+        return False
+    pt = rec.get("proposed_type")
+    if rule.get("proposed_types") and pt not in rule["proposed_types"]:
+        return False
+    if rule.get("proposed_types_none") and pt in rule["proposed_types_none"]:
         return False
     if rule.get("text_any") and not any(s.lower() in _text(rec) for s in rule["text_any"]):
         return False
