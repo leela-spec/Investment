@@ -3,12 +3,14 @@ okf_version: "0.2"
 type: Runbook
 id: MA-WEEKLY-HISTORY-STEP
 title: Machine A weekly history and dashboard step (draft)
-status: draft
+status: applied
 as_of: 2026-12-10
 owner: machine-a
 ---
 
 # Machine A weekly history and dashboard step (draft)
+
+> Applied 2026-12-11 with `ipos.history.backfill` added as the first module (it writes the `backfill_*` tables). See [history-and-run-2026-12-11.md](history-and-run-2026-12-11.md).
 
 ## Bottom line
 

@@ -17,10 +17,44 @@
 -- fabricated *later* obs_date (the synthetic seed's own multi-year history)
 -- would legitimately out-ASOF a real but older observation, which the
 -- same-date tie-break above cannot catch.
+--
+-- Holiday-vintage rule (MA-25): vintages are full-history pulls, so for the
+-- obs_dates inside a vintage's own span (min..max obs_date) that vintage is
+-- authoritative. An observation is a candidate only if no NEWER vintage of the
+-- same series covers its obs_date within that newer vintage's span. Without
+-- this, on a market-holiday Friday (no row in the newest vintage) the row of
+-- an older vintage for that very Friday survived the per-date pick and out-
+-- ASOF-ed the newest vintage's Thursday row. "Newer" uses the same order as
+-- the tie-break above: real before synthetic, then vintage_id descending.
+-- Older vintages still supply dates before a newer vintage's first obs_date
+-- and after its last obs_date (partial or shorter pulls).
 
 INSERT OR REPLACE INTO fact_weekly
   (series_id, as_of_date, value, vintage_id, obs_date, ingested_at)
-WITH latest_obs AS (
+WITH cand AS (
+  SELECT *, (vintage_id LIKE 'synthetic@%') AS is_syn
+  FROM fact_observation
+  WHERE ($1 OR vintage_id NOT LIKE 'synthetic@%')
+),
+vintage_span AS (
+  SELECT series_id, vintage_id, is_syn,
+         min(obs_date) AS first_obs, max(obs_date) AS last_obs
+  FROM cand
+  GROUP BY series_id, vintage_id, is_syn
+),
+fresh AS (
+  -- drop an observation when a newer vintage of the series spans its obs_date
+  SELECT c.*
+  FROM cand c
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM vintage_span n
+    WHERE n.series_id = c.series_id
+      AND (n.is_syn < c.is_syn OR (n.is_syn = c.is_syn AND n.vintage_id > c.vintage_id))
+      AND c.obs_date BETWEEN n.first_obs AND n.last_obs
+  )
+),
+latest_obs AS (
   SELECT series_id, obs_date, value, vintage_id, ingested_at
   FROM (
     SELECT *,
@@ -28,8 +62,7 @@ WITH latest_obs AS (
              PARTITION BY series_id, obs_date
              ORDER BY (vintage_id LIKE 'synthetic@%') ASC, vintage_id DESC, ingested_at DESC
            ) AS rn
-    FROM fact_observation
-    WHERE ($1 OR vintage_id NOT LIKE 'synthetic@%')
+    FROM fresh
   )
   WHERE rn = 1
 ),

@@ -3,12 +3,14 @@ okf_version: "0.2"
 type: Runbook
 id: MA-HOLIDAY-VINTAGE-FIX
 title: Holiday-Friday weekly values taken from a bad vintage - draft fix (not applied)
-status: draft
+status: applied
 as_of: 2026-12-10
 owner: machine-a
 ---
 
 # Holiday-Friday weekly values taken from a bad vintage - draft fix (not applied)
+
+> Applied 2026-12-11 (owner granted autonomy); stored seed vintages relabelled the same day. See [history-and-run-2026-12-11.md](history-and-run-2026-12-11.md).
 
 ## Bottom line (for the owner)
 

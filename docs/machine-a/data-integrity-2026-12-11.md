@@ -13,6 +13,7 @@ tags: [ipos, machine-a, data-integrity, owner-decisions, holiday-vintage, archiv
 # Machine A data integrity: seed data stored as real data
 
 > ARF update 2026-12-11: ARF is decided and applied (see archive-replay-fix.md); HVF and ARQ stay open.
+> HVF update 2026-12-11 (later): HVF applied; the 14 bad vintages and 90 old seed vintages of the nine FRED series relabelled `synthetic@` (detection query 0 rows); nine series live; weekly run and labelled backfill done: [history-and-run-2026-12-11.md](history-and-run-2026-12-11.md). Open: ARQ only (second safeguard). The rest of this page is the state before that.
 
 Read this before the decision sheet and before the dashboard. It rests on Goose runs MA-24, MA-25, MA-26, MA-27 and MA-29 (reports in `orchestration/machine-a-runs/runs-out/`). Nothing on this page is decided or applied. The owner has answered none of HVF, ARF or ARQ.
 

@@ -246,16 +246,18 @@ def test_placeholder_detection_derived_from_data():
 
 # ---------------------------------------------------------------- parity ---
 DB = REPO_ROOT / "data" / "warehouse.duckdb"
-# Weeks whose stored agg_* rows were computed from fact_score / SPX inputs that
-# were later overwritten (fact_score is INSERT OR REPLACE; 2026-07-17 was run on
-# synthetic market data). The arithmetic is unchanged; the stored inputs are gone.
-INPUT_DRIFT_WEEKS = {"2026-07-17", "2026-09-25", "2026-10-02", "2026-11-27"}
+# 2026-12-11: HVF applied, seed vintages relabelled, the 9 FRED series live, and the
+# stored agg_* weeks were recomputed from the corrected scores, so every stored week
+# must reproduce exactly (before: 4 weeks drifted because their inputs were seed data).
 
 
 @pytest.mark.skipif(not DB.exists(), reason="data/warehouse.duckdb absent (git-ignored local file)")
 def test_parity_against_stored_weeks():
     reg = load_registry()
-    con = duckdb.connect(str(DB), read_only=True)
+    try:
+        con = duckdb.connect(str(DB), read_only=True)
+    except duckdb.IOException:
+        pytest.skip("warehouse locked by another process")
     try:
         sh = series_history(con, reg)
         mh = module_history(con, reg, _series=sh)
@@ -265,15 +267,8 @@ def test_parity_against_stored_weeks():
         ids, method = detect_placeholder_series(con)
     finally:
         con.close()
-    assert par["checked_weeks"] == 11
-    assert ids == set(DOCUMENTED_PLACEHOLDERS) and method == "derived"
-    bad_weeks = {m["week"] for m in par["mismatches"]}
-    # every week outside the known input-drift set reproduces exactly
-    assert bad_weeks <= INPUT_DRIFT_WEEKS, par["mismatches"]
-    assert par["matched_weeks"] == par["checked_weeks"] - len(bad_weeks)
-    assert par["matched_weeks"] >= 7
-    # regime label and scaler match in all 11 weeks; unchanged-input modules match everywhere
-    assert not [m for m in par["mismatches"] if m["column"] in ("regime_label", "risk_scaler")]
-    stable = ("Credit.", "Fundamentals.", "Liquidity.")
-    assert not [m for m in par["mismatches"] if m["column"].startswith(stable)]
+    assert par["checked_weeks"] >= 12
+    assert ids == set(DOCUMENTED_PLACEHOLDERS) == set() and method == "derived"  # no placeholders: FRED is live
+    assert not par["mismatches"], par["mismatches"]
+    assert par["matched_weeks"] == par["checked_weeks"]
     assert par["tolerance"] == 1e-6

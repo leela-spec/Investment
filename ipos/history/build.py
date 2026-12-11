@@ -47,9 +47,10 @@ PARITY_TOL = 1e-6
 # docs/machine-a/analysis/build_research_pack_data.py:7 FROZEN): these 9 series
 # hold fixture-like placeholder data. Used ONLY when the warehouse has no
 # ``synthetic@`` vintages to derive the list from (see detect_placeholder_series).
-DOCUMENTED_PLACEHOLDERS = frozenset(
-    {"DFF", "DTWEXBGS", "HY_OAS", "ICSA", "IG_OAS", "NFCI", "UMCSENT", "WALCL", "WRESBAL"}
-)
+# Empty since 2026-12-11: the nine formerly frozen FRED series (DFF, DTWEXBGS,
+# HY_OAS, ICSA, IG_OAS, NFCI, UMCSENT, WALCL, WRESBAL) are fetched live and their
+# seed vintages are relabelled ``synthetic@`` (scripts/relabel_seed_vintages.py).
+DOCUMENTED_PLACEHOLDERS: frozenset[str] = frozenset()
 
 
 # --------------------------------------------------------------------------

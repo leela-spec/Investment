@@ -63,19 +63,19 @@ class RunResult:
     paths: dict = field(default_factory=dict)
 
 
-# The nine series with no live source without a FRED key. Their only archive is
-# the seed, so they replay it every week (owner accepted 2026-12-08, QA-A1
-# option c). Same list as ipos.history.build.DOCUMENTED_PLACEHOLDERS.
-FRED_ONLY_NINE = frozenset(
-    {"DFF", "DTWEXBGS", "HY_OAS", "ICSA", "IG_OAS", "NFCI", "UMCSENT", "WALCL", "WRESBAL"}
-)
+# Series whose replay is expected every week. Empty since 2026-12-11: a FRED key
+# is live, so the nine former FRED-only series (DFF, DTWEXBGS, HY_OAS, ICSA,
+# IG_OAS, NFCI, UMCSENT, WALCL, WRESBAL) pull real data and any archive replay of
+# any series is a fault that must be named. Same value as
+# ipos.history.build.DOCUMENTED_PLACEHOLDERS (a test asserts equality).
+FRED_ONLY_NINE: frozenset[str] = frozenset()
 
 
 def replay_summary(reports) -> tuple[list[str], list[str]]:
-    """(replayed archive outside the known FRED-only nine, every seed replay).
+    """(replayed archive outside ``FRED_ONLY_NINE`` (empty since 2026-12-11), every seed replay).
 
-    The nine replay every week and are expected; a replay of any other series
-    means its live legs failed this run and must be named (MA-27/MA-29)."""
+    A replay of any series means its live legs failed this run and must be
+    named (MA-27/MA-29)."""
     replayed = sorted(r.series_id for r in reports
                       if r.from_archive and r.series_id not in FRED_ONLY_NINE)
     seed = sorted(r.series_id for r in reports if getattr(r, "seed_replay", False))

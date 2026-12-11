@@ -137,12 +137,13 @@ def test_warehouse_2026_12_04_counts():
     try:
         ph, _ = detect_placeholder_series(con)
         stored = evaluate_state(stored_week_state(con, "2026-12-04"), load_rule_map(), ph)
-        assert count_results(stored) == (9, 38, 79)
+        # 2026-12-11: stored week recomputed from live FRED data (was (9, 38, 79) on seed data)
+        assert count_results(stored) == (13, 34, 79)
         hits = rule_hits_history(con, load_registry(), REPO_ROOT / "data" / "exports" / "machine-a" / "history")
     finally:
         con.close()
     wk = hits[hits["as_of_date"] == "2026-12-04"]
-    assert count_results(wk.to_dict("records")) == (9, 38, 79)
+    assert count_results(wk.to_dict("records")) == (13, 34, 79)
     assert sorted(wk.loc[wk["result"] == "fired", "rule_id"]) == sorted(
         r["rule_id"] for r in stored if r["result"] == "fired")
-    assert hits["as_of_date"].nunique() == 240
+    assert hits["as_of_date"].nunique() >= 157  # complete 22-series weeks (was 240 while seed data filled HY/IG)

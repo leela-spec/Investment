@@ -180,18 +180,19 @@ def _rep(sid, *, from_archive=False, seed=False):
                             warnings=[], seed_replay=seed)
 
 
-def test_known_nine_matches_documented_placeholders():
-    assert FRED_ONLY_NINE == NINE == DOCUMENTED_PLACEHOLDERS
+def test_no_expected_replays_while_fred_is_live():
+    # 2026-12-11: the nine FRED series pull live; no series replays by design.
+    assert FRED_ONLY_NINE == DOCUMENTED_PLACEHOLDERS == frozenset()
 
 
-def test_replay_summary_separates_known_nine_from_the_rest():
+def test_replay_summary_names_every_replayed_series():
     reports = [_rep("DFF", from_archive=True, seed=True),
                _rep("HY_OAS", from_archive=True, seed=True),
                _rep("T10Y3M", from_archive=True, seed=True),
                _rep("SPX", from_archive=True),
                _rep("DGS10")]
     replayed, seed = replay_summary(reports)
-    assert replayed == ["SPX", "T10Y3M"]
+    assert replayed == ["DFF", "HY_OAS", "SPX", "T10Y3M"]
     assert seed == ["DFF", "HY_OAS", "T10Y3M"]
 
 
@@ -227,10 +228,9 @@ def test_weekly_run_all_dead_reports_replays_and_keeps_degraded_status(tmp_path,
     assert res.status == "DEGRADED"                       # exit rule unchanged: not FAILED_ATTEMPT
     assert not res.missing and not res.critical_missing
     assert "T10Y3M" not in res.seed_replay               # real newer archive was replayed
-    assert "T10Y3M" in res.replayed                      # ...and is named, outside the nine
-    assert set(res.replayed) == {e.series_id for e in reg.active()} - NINE
-    assert NINE <= set(res.seed_replay)                  # the nine are seed replays
-    assert not set(res.replayed) & NINE                  # the nine are not named as "replayed"
+    assert "T10Y3M" in res.replayed                      # ...and is named
+    assert set(res.replayed) == {e.series_id for e in reg.active()}  # every replay is named
+    assert NINE <= set(res.seed_replay)                  # the seed-only nine are seed replays
     with connect(tmp_path / "w.duckdb", read_only=True) as con:
         detail = con.execute(
             "SELECT detail FROM run_log WHERE stage='pull' AND as_of_date=?", [AS_OF]).fetchone()[0]

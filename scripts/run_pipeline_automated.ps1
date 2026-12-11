@@ -184,6 +184,53 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($StatusJsonPath, $statusJsonText, $utf8NoBom)
 Log-Message "Automation status updated -> $StatusJsonPath"
 
+# --- 4b. Machine A history + dashboard rebuild (optional, never fails the run) ---
+# ipos.history.backfill rewrites the backfill_* warehouse tables (basis: revised data); the rest read only.
+# Runs only after the weekly pipeline above exited 0 (status OK or DEGRADED) and the status
+# file is already written. It never changes $ExitCode, $ExecutionSuccess or the status file.
+# Any error is caught and logged as one line; the run result stays as computed above.
+try {
+    if ($ExecutionSuccess) {
+        $HistoryModules = @("ipos.history.backfill", "ipos.history.build", "ipos.history.research", "ipos.history.rules", "ipos.history.dashboard")
+        $HistoryTimeoutMs = 300000   # 5 minutes per module
+        foreach ($HistMod in $HistoryModules) {
+            $HistLine = ""
+            try {
+                $hp = New-Object System.Diagnostics.ProcessStartInfo
+                $hp.FileName = $PythonExe
+                $hp.Arguments = "-I -X utf8 -m $HistMod"
+                $hp.WorkingDirectory = $RepoRoot
+                $hp.RedirectStandardOutput = $true
+                $hp.RedirectStandardError = $true
+                $hp.UseShellExecute = $false
+                $hp.CreateNoWindow = $true
+                $hproc = [System.Diagnostics.Process]::Start($hp)
+                $hOut = $hproc.StandardOutput.ReadToEndAsync()
+                $hErr = $hproc.StandardError.ReadToEndAsync()
+                if ($hproc.WaitForExit($HistoryTimeoutMs)) {
+                    if ($hproc.ExitCode -eq 0) {
+                        $HistLine = "history step ${HistMod}: ok"
+                    } else {
+                        $hLast = (($hErr.Result + "`n" + $hOut.Result) -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 1)
+                        $HistLine = "history step ${HistMod}: exit $($hproc.ExitCode): $hLast"
+                    }
+                } else {
+                    try { $hproc.Kill() } catch { }
+                    $HistLine = "history step ${HistMod}: timeout after $($HistoryTimeoutMs / 1000)s"
+                }
+            } catch {
+                $HistLine = "history step ${HistMod}: error: $_"
+            }
+            Log-Message $HistLine
+            try { Add-Content -Path $LogFile -Value $HistLine -Encoding utf8 } catch { }
+        }
+    } else {
+        Log-Message "history steps skipped: weekly pipeline did not succeed"
+    }
+} catch {
+    Log-Message "history steps aborted: $_"
+}
+
 # --- 5. Rotate Old Logs ---
 try {
     $existingLogs = Get-ChildItem -Path $LogsDir -Filter "run_*.log" | Sort-Object CreationTime -Descending
