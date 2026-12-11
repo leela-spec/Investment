@@ -2,3 +2,4 @@ _system_append.generated.md
 _*.instructions.generated.md
 *.goose.json
 *.result.json
+VB-01.prompt.md

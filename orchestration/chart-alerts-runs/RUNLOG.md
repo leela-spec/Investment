@@ -32,3 +32,8 @@
 | 20261210-114659 | RUN-11b | goose claude-sonnet-5-5 | turns<=50 | exit=0 bytes=115383 |
 | 20261210-114841 | RUN-15-W1 | goose claude-sonnet-5-5 | turns<=130 | exit=0 bytes=1073527 |
 | 20261210-120600 | RUN-19 | goose claude-sonnet-5-5 | turns<=90 | exit=0 bytes=937633 |
+| 20261210-171530 | VB-00a | goose claude-sonnet-5-5 | turns<=40 | exit=0 bytes=630013 |
+| 20261210-175623 | VB-00b | goose claude-sonnet-5-5 | turns<=50 | exit=0 bytes=221317 |
+| 20261210-184403 | VB-00c | goose claude-sonnet-5-5 | turns<=25 | exit=0 bytes=113200 |
+| 20261210-191519 | VB-01 | goose claude-sonnet-5-5 | turns<=35 | exit=0 bytes=235833 |
+| 20261210-192716 | VB-02 | goose claude-sonnet-5-5 | turns<=40 | exit=0 bytes=270296 |
