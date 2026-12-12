@@ -69,6 +69,36 @@ def _research_cell(held_by_isin: dict, isin: str, empty: str) -> str:
     return f'{head}<details><summary>show notes {more}</summary>{body}</details>'
 
 
+def _reconciliation_html(recon: dict) -> str:
+    """Export vs mapping vs matrix, from ``portfolio.reconciliation`` of the snapshot."""
+    if not recon:
+        return ""
+    status = recon.get("status")
+    bad = []
+    for key, label in (("in_export_not_in_matrix", "in an export, no matrix row"),
+                       ("in_export_no_module", "in an export, no module in the mapping"),
+                       ("in_export_no_sector", "in an export, no sector in the mapping")):
+        if recon.get(key):
+            bad.append(f'<div class="banner"><strong>{label}:</strong> {html.escape(", ".join(recon[key]))}</div>')
+    if recon.get("inbox_changed_since_snapshot"):
+        bad.append('<div class="banner">The broker exports in the inbox changed after this snapshot was written; '
+                   'the next weekly run rebuilds the matrix.</div>')
+    rows = "".join(
+        f'<tr><td><strong>{html.escape(r["name"] or r["instrument"])}</strong><br>'
+        f'<span class="q">{html.escape(r["instrument"])}</span></td><td>{html.escape(r.get("module") or "")}</td>'
+        f'<td>{html.escape(r.get("sector") or "")}</td><td>{html.escape(r.get("broker") or "")}</td></tr>'
+        for r in recon.get("mapped_not_in_export", []))
+    table = (
+        f'<h2>Mapped, but no position in any broker export ({recon.get("n_mapped_not_in_export", 0)})</h2>'
+        f'<div class="sub">{html.escape(recon.get("note", ""))}</div><table><thead><tr><th>Mapping line</th>'
+        f'<th>Module</th><th>Sector</th><th>Broker (mapping)</th></tr></thead><tbody>{rows}</tbody></table>'
+    ) if rows else ""
+    head = (f'<h2>Holdings reconciliation: {html.escape(str(status))}</h2><div class="sub">'
+            f'{recon.get("n_in_export", 0)} instruments in the exports, {recon.get("n_in_matrix", 0)} rows in the '
+            f'action matrix.</div>')
+    return head + "".join(bad) + table
+
+
 def render(snapshot: dict, research: dict) -> str:
     as_of = snapshot["as_of"]
     items = (snapshot.get("action_matrix") or {}).get("items") or []
@@ -99,11 +129,21 @@ def render(snapshot: dict, research: dict) -> str:
                   f'Markers file as of {html.escape(str(research.get("markers_as_of")))}.</div>')
         if research.get("stale_note"):
             banner += f'<div class="banner">{html.escape(research["stale_note"])}</div>'
+    recon = (snapshot.get("portfolio") or {}).get("reconciliation") or {}
+    mapped_missing = {r["instrument"]: r for r in recon.get("mapped_not_in_export", [])}
+    reason = ("Machine C resolved these names to a holding, but there is no action-matrix row. "
+              "Rows marked <em>mapped, no position in the exports</em> are mapping lines with no position in any "
+              "broker export: closed, or missing from an export.")
+    out_rows = "".join(
+        f'<tr class="has"><td><strong>{html.escape(h["name"] or h["isin"])}</strong><br>'
+        f'<span class="q">{html.escape(h["isin"])}</span>'
+        + ('<br><span class="q">mapped, no position in the exports</span>' if h["isin"] in mapped_missing else "")
+        + f'</td><td>{_research_cell(held_by_isin, h["isin"], "no research")}</td></tr>' for h in outside)
     outside_html = (
-        '<h2>Held per research, not in the action matrix</h2><div class="sub">Machine C resolved these names to a '
-        'holding, but the stored snapshot carries no action-matrix row for them (import or snapshot older than the '
-        f'holding).</div><table><thead><tr><th>Holding</th><th>Research</th></tr></thead><tbody>{out_rows}</tbody></table>'
+        f'<h2>Held per research, not in the action matrix</h2><div class="sub">{reason}</div>'
+        f'<table><thead><tr><th>Holding</th><th>Research</th></tr></thead><tbody>{out_rows}</tbody></table>'
     ) if out_rows else ""
+    recon_html = _reconciliation_html(recon)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
         'content="width=device-width,initial-scale=1"><title>Machine B holdings with research</title>'
@@ -112,7 +152,7 @@ def render(snapshot: dict, research: dict) -> str:
         'research cell is display only: it never moves a weight, a target or an order. Score 0-100, 100 = most '
         f'favorable.</div>{banner}'
         '<table><thead><tr><th>Holding</th><th>Action</th><th class="num">Current</th><th class="num">Target</th>'
-        f'<th>Research</th></tr></thead><tbody>{"".join(rows)}</tbody></table>{outside_html}</body></html>'
+        f'<th>Research</th></tr></thead><tbody>{"".join(rows)}</tbody></table>{recon_html}{outside_html}</body></html>'
     )
 
 

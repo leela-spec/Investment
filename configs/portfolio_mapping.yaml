@@ -71,7 +71,11 @@ mappings:
   DE000MB3FKR8: Commodities   # MS Turbo Long Copper Future
   DE000PS7JX34: Commodities   # BNP Paribas Mini Long Gold
 
-  # --- Smartbroker Depotübersicht / Reference Equities -------------------
+  # --- Mapped from the 2026-07 Depotübersicht; NOT in the 2026-09-25 exports -------
+  # No position in the newest Smartbroker PDF or Zero CSV, so they get no action-matrix row.
+  # Closed, or missing from an export: owner to confirm, then delete the line or re-export.
+  # snapshot portfolio.reconciliation.mapped_not_in_export lists every such line each run.
+  # (Same for IREN, AMD and SoFi above: in the June Zero export, not in the September one.)
   DE0008404005: EquityRisk    # Allianz SE
   US0937121079: EquityRisk    # Bloom Energy Corp
   US55024U1097: EquityRisk    # Lumentum Holdings

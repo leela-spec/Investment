@@ -149,16 +149,20 @@ def _parse_smartbroker_pdf(src: Path) -> pd.DataFrame:
         return float(s)
 
     records = []
+    skipped: list[str] = []
     for k, idx in enumerate(isin_indices):
         isin = tokens[idx]
         next_idx = isin_indices[k + 1] if k + 1 < len(isin_indices) else len(tokens)
         row_tokens = tokens[idx + 1 : next_idx]
-        if not row_tokens:
+        # A row that cannot be read is a holding that would vanish from the matrix. Refuse, like the CSV path.
+        if len(row_tokens) < 5:
+            skipped.append(isin)
             continue
         try:
             qty = _clean_eur_num(row_tokens[0])
-            val = _clean_eur_num(row_tokens[4]) if len(row_tokens) > 4 else 0.0
+            val = _clean_eur_num(row_tokens[4])
         except (ValueError, IndexError):
+            skipped.append(isin)
             continue
 
         records.append({
@@ -168,6 +172,8 @@ def _parse_smartbroker_pdf(src: Path) -> pd.DataFrame:
             "currency": DEFAULT_CURRENCY,
         })
 
+    if skipped:
+        raise RuntimeError(f"{src.name}: unreadable PDF rows for {skipped}; refusing partial holdings")
     if not records:
         raise RuntimeError(f"{src.name}: failed to extract holdings rows from PDF")
 

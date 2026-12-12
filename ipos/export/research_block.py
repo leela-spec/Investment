@@ -326,6 +326,28 @@ def build_research_block(as_of: dt.date, markers_path: Path | None = None) -> di
 
 # --- snapshot-only re-render --------------------------------------------------
 
+def refresh_reconciliation(snap: dict, positions=None) -> None:
+    """Recompute ``portfolio.reconciliation`` for a stored snapshot (code, not a hand edit).
+
+    Compares the stored action-matrix rows with the broker exports now in the inbox and the current
+    mapping file. When the inbox total differs from the snapshot's total the exports changed after the
+    snapshot was written; the block then says so and only the next weekly run fixes the matrix."""
+    from ipos.etl.portfolio_csv import load_positions
+    from ipos.portfolio.reconcile import reconcile_holdings
+
+    pf = snap.get("portfolio")
+    if not pf:
+        return
+    pos = positions if positions is not None else load_positions()
+    block = reconcile_holdings(pos, (snap.get("action_matrix") or {}).get("items") or [])
+    inbox_total = round(float(pos["value_eur"].sum()), 2) if pos is not None and not pos.empty else None
+    block["inbox_total_eur"] = inbox_total
+    block["snapshot_total_eur"] = pf.get("total_value_eur")
+    block["inbox_changed_since_snapshot"] = (
+        inbox_total is None or abs(inbox_total - float(pf.get("total_value_eur") or 0.0)) > 0.01)
+    pf["reconciliation"] = block
+
+
 def rerender(as_of: dt.date, exports_dir: Path | None = None, db_path: Path | None = None) -> dict:
     """Attach a fresh research block to the stored snapshot and re-write
     snapshot.json, report.md and report.html. No data pull, no scoring."""
@@ -338,6 +360,7 @@ def rerender(as_of: dt.date, exports_dir: Path | None = None, db_path: Path | No
     snap_path = base / as_of.isoformat() / "snapshot.json"
     snap = _load_json(snap_path)
     snap["research"] = build_research_block(as_of)
+    refresh_reconciliation(snap)
     snap_mod.validate(snap)
     paths = snap_mod.write_snapshot(snap, as_of, base)
     paths["report"] = write_report(snap, as_of, base)

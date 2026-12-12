@@ -357,6 +357,9 @@ def build_snapshot(con: duckdb.DuckDBPyConnection, registry: Registry, as_of: dt
             risk_diagnostics=riskfolio_block,
             use_risk_parity=True,
         )
+        # Export vs mapping vs matrix: a dropped or unmapped holding shows up here, never silently.
+        from ipos.portfolio.reconcile import reconcile_holdings
+        portfolio_block["reconciliation"] = reconcile_holdings(positions, action_matrix_block["items"])
 
     snapshot = {
         "schema_version": SCHEMA_VERSION,
@@ -547,6 +550,15 @@ SNAPSHOT_SCHEMA = {
                 "modules": {"type": "object"},
                 "unmapped": {"type": "array"},
                 "total_value_eur": {"type": "number"},
+                "reconciliation": {
+                    "type": "object",
+                    "required": ["status", "in_export_not_in_matrix", "mapped_not_in_export"],
+                    "properties": {
+                        "status": {"enum": ["OK", "MISMATCH", "STALE_MAPPING"]},
+                        "in_export_not_in_matrix": {"type": "array"},
+                        "mapped_not_in_export": {"type": "array"},
+                    },
+                },
                 "freshness": {
                     "type": "object",
                     "properties": {
