@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 
 from ipos.config.load import REPO_ROOT
+from ipos.export.report_facts import holdings_age
 from ipos.export.research_block import build_research_block
 from ipos.export.snapshot import EXPORTS_DIR
 
@@ -149,15 +150,19 @@ def render(snapshot: dict, research: dict) -> str:
         f'<table><thead><tr><th>Holding</th><th>Research</th></tr></thead><tbody>{out_rows}</tbody></table>'
     ) if out_rows else ""
     recon_html = _reconciliation_html(recon)
+    age = holdings_age(snapshot)
+    age_banner = (f'<div class="banner">{"&#9888; " if age["level"] != "ok" else ""}{html.escape(age["text"])}</div>'
+                  if age else "")
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
         'content="width=device-width,initial-scale=1"><title>Machine B holdings with research</title>'
         f'<style>{_CSS}</style></head><body><h1>Machine B: holdings with research ({html.escape(as_of)})</h1>'
         '<div class="sub">Action, current and target weight come from the stored snapshot and are unchanged. The '
         'research cell is display only: it never moves a weight, a target or an order. Score 0-100, 100 = most '
-        f'favorable.</div>{banner}'
+        f'favorable.</div>{age_banner}{banner}'
         '<table><thead><tr><th>Holding</th><th>Action</th><th class="num">Current</th><th class="num">Target</th>'
-        f'<th>Research</th></tr></thead><tbody>{"".join(rows)}</tbody></table>{recon_html}{outside_html}</body></html>'
+        f'<th>Research</th></tr></thead><tbody>{"".join(rows)}</tbody></table>{recon_html}{outside_html}'
+        '<p class="sub"><a href="../../index.html">Start page</a> &middot; as of ' + html.escape(as_of) + '</p></body></html>'
     )
 
 

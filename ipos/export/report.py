@@ -13,6 +13,7 @@ from pathlib import Path
 from jinja2 import Environment
 
 from ipos.aggregate.portfolio import portfolio_vs_stance
+from ipos.export.report_facts import cluster_rows, holdings_age
 from ipos.export.snapshot import EXPORTS_DIR
 
 # Whitespace-control note, kept in Python rather than a Jinja comment on purpose:
@@ -35,10 +36,13 @@ _Scoring version {{ scoring_version }} · schema {{ schema_version }} · code co
 - **Risk budget:** {{ "%.1f"|format(overall.risk_budget) }} / 100{% if regime.base_risk_budget is not none %} (base {{ "%.1f"|format(regime.base_risk_budget) }} × regime scaler {{ regime.risk_scaler }}){% endif +%}
 - **Confidence:** {{ "%.1f"|format(overall.confidence) }} / 100
 - **Breadth:** {% if breadth and breadth.pct_above_50 is not none %}{{ "%.0f"|format(breadth.pct_above_50) }}% of {{ breadth.n_scored }} indicators score above 50{% if breadth.pct_improving is not none %}; {{ "%.0f"|format(breadth.pct_improving) }}% improved this week{% endif %}{% else %}n/a{% endif +%}
-- **Regime:** {{ regime.label or "n/a" }}{% if regime.confidence is not none %} (confidence {{ "%.0f"|format(regime.confidence) }}, risk_scaler {{ regime.risk_scaler }}){% endif %}{% if regime.policy_selectors %}{{ nl }}  - _Policy:_ size {{ regime.policy_selectors.position_size }} · entry {{ regime.policy_selectors.entry_style }} · trail {{ regime.policy_selectors.trailing_stop }} · stop {{ regime.policy_selectors.initial_stop }}{% endif %}{% if regime.features %}{{ nl }}  - _Classifier measurements:_ {% for k, v in regime.features|dictsort %}{{ k }} = {% if v is none %}—{% else %}{{ v }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}{% if flags.degraded %}{{ nl }}- ⚠️ **Degraded run:** {{ data_quality.n_stale }} stale, {{ data_quality.n_missing }} missing series{% endif %}
+- **Regime:** {{ regime.label or "n/a" }}{% if regime_run %} (unchanged for {{ regime_run.weeks }} week{{ "s" if regime_run.weeks != 1 }}, since {{ regime_run.since }}){% endif %}{% if regime.confidence is not none %} (confidence {{ "%.0f"|format(regime.confidence) }}, risk_scaler {{ regime.risk_scaler }}){% endif %}{% if regime.policy_selectors %}{{ nl }}  - _Policy:_ size {{ regime.policy_selectors.position_size }} · entry {{ regime.policy_selectors.entry_style }} · trail {{ regime.policy_selectors.trailing_stop }} · stop {{ regime.policy_selectors.initial_stop }}{% endif %}{% if regime.features %}{{ nl }}  - _Classifier measurements:_ {% for k, v in regime.features|dictsort %}{{ k }} = {% if v is none %}—{% else %}{{ v }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}{% if flags.degraded %}{{ nl }}- ⚠️ **Degraded run:** {{ data_quality.n_stale }} stale, {{ data_quality.n_missing }} missing series{% endif %}
 
 {% if budget_attribution %}### What moved the risk budget
-Change in the **base** budget (before the regime scaler) from {{ budget_attribution.prev_as_of }}: **{{ "%+.2f"|format(budget_attribution.delta) }}** points ({{ "%.1f"|format(budget_attribution.base_from) }} → {{ "%.1f"|format(budget_attribution.base_to) }}). Contributions are additive and sum to that change.
+Change in the **base** budget (before the regime scaler) from {{ budget_attribution.prev_as_of }}: **{{ "%+.2f"|format(budget_attribution.delta) }}** points ({{ "%.1f"|format(budget_attribution.base_from) }} → {{ "%.1f"|format(budget_attribution.base_to) }}). Contributions are additive and sum to that change.{% if budget_attribution.basis == "backfill_budget" %} Both weeks are recomputed from the warehouse history with the same rules, as on the dashboard.{% endif +%}
+{% for note in budget_attribution.get("notes", []) %}
+> ⚠️ {{ note }}
+{% endfor %}
 
 | Module | Contribution (score pts) |
 |---|---|
@@ -75,17 +79,33 @@ _Total portfolio value: €{{ "%.0f"|format(portfolio.total_value_eur) }}_
 {% if action_matrix.summary.macro_decision %}
 {% set md = action_matrix.summary.macro_decision %}
 
+{% macro hold_age() %}{% if holdings_age %}> {{ "⚠️ " if holdings_age.level != "ok" }}{{ holdings_age.text }}
+{% endif %}{% endmacro %}
+{% set recon = portfolio.reconciliation if portfolio else none %}
+{% if recon %}
+## Holdings reconciliation
+{{ hold_age() }}
+**{{ recon.status|replace("_", " ") }}** · {{ recon.n_in_export }} positions in the broker exports, {{ recon.n_in_matrix }} in the action matrix, {{ recon.n_mapped_not_in_export }} mapping line{{ "s" if recon.n_mapped_not_in_export != 1 }} with no position · export total €{{ "%.0f"|format(recon.inbox_total_eur) }}, matrix total €{{ "%.0f"|format(recon.snapshot_total_eur) }}{% if recon.inbox_changed_since_snapshot %} · **the export changed since this snapshot**{% endif %}
+
+_{{ recon.note }}_
+{% if recon.mapped_not_in_export %}
+Mapping lines with no position: {% for m in recon.mapped_not_in_export %}{{ m.name }} (`{{ m.instrument }}`){% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
+{% endif %}
 ## Macro-to-Portfolio Decision Flow (WF-07 Stage 4)
+{{ hold_age() }}_Two different measures per cluster: **Macro tilt** is Machine B's stance from this report's modules; **Price trend** is the sector price trend the dashboard shows. They can disagree._
+
 _Macro Confidence: **{{ "%.1f"|format(md.macro_confidence) }}%** (Gate: **{{ md.gating.confidence_gate }}**) · Rebalancing Stance: **{{ "ADDITIONS PERMITTED" if md.gating.allow_adds else "ADDITIONS GATED (TRIMS / EXITS ONLY)" }}** · Active Research Alerts: **{{ md.gating.active_open_actions_count }}**_
 
-| Sector Cluster | Current (€ / %) | Macro Tilt | Stance Flow | Target % | Delta % | Active Research Alerts | Rationale |
-|---|---|---|---|---|---|---|---|
-{% for sa in md.sector_allocations %}| **{{ sa.display_name }}** | €{{ "%.0f"|format(sa.current_value_eur) }} ({{ "%.1f"|format(sa.current_weight_pct) }}%) | {{ "%.2f"|format(sa.macro_tilt_multiplier) }}x | {% if sa.headwind_tailwind == "TAILWIND" %}🟢 **TAILWIND**{% elif sa.headwind_tailwind == "HEADWIND" %}🔴 **HEADWIND**{% else %}⚪ NEUTRAL{% endif %} | {{ "%.1f"|format(sa.target_weight_pct) }}% | {{ "%+.1f"|format(sa.delta_weight_pct) }}% | {% if sa.active_register_items %}`{{ sa.active_register_items|join(", ") }}`{% else %}—{% endif %} | {{ sa.rationale }} |
+| Sector Cluster | Current (€ / %) | Macro Tilt | Macro tilt (Machine B) | Price trend (sector prices) | Target % | Delta % | Active Research Alerts | Rationale |
+|---|---|---|---|---|---|---|---|---|
+{% for sa in md.sector_allocations %}| **{{ sa.display_name }}** | €{{ "%.0f"|format(sa.current_value_eur) }} ({{ "%.1f"|format(sa.current_weight_pct) }}%) | {{ "%.2f"|format(sa.macro_tilt_multiplier) }}x | {% if sa.headwind_tailwind == "TAILWIND" %}🟢 **TAILWIND**{% elif sa.headwind_tailwind == "HEADWIND" %}🔴 **HEADWIND**{% else %}⚪ NEUTRAL{% endif %} | {% set tr = cluster_trend_rows.get(sa.sector_id) %}{% if tr %}{{ tr.word }} {{ tr.arrow }}{% else %}—{% endif %} | {{ "%.1f"|format(sa.target_weight_pct) }}% | {{ "%+.1f"|format(sa.delta_weight_pct) }}% | {% if sa.active_register_items %}`{{ sa.active_register_items|join(", ") }}`{% else %}—{% endif %} | {{ sa.rationale }} |
 {% endfor %}
 {% endif %}
 
 ## Action Matrix (Monday Execution & Stop Policies)
-_Capital: €{{ "%.0f"|format(action_matrix.summary.total_value_eur) }} · Regime: {{ action_matrix.summary.regime_label }} (scaler {{ action_matrix.summary.risk_scaler }}) · Risk Budget: {{ "%.1f"|format(action_matrix.summary.risk_budget) }}% · Target Cash/Defensive: {{ "%.1f"|format(action_matrix.summary.target_cash_weight_pct) }}% (€{{ "%.0f"|format(action_matrix.summary.target_cash_value_eur) }}){% if action_matrix.summary.gated_adds_count > 0 %} · Gated Additions: {{ action_matrix.summary.gated_adds_count }}{% endif %}_
+{{ hold_age() }}_Capital: €{{ "%.0f"|format(action_matrix.summary.total_value_eur) }} · Regime: {{ action_matrix.summary.regime_label }} (scaler {{ action_matrix.summary.risk_scaler }}) · Risk Budget: {{ "%.1f"|format(action_matrix.summary.risk_budget) }}% · Target Cash/Defensive: {{ "%.1f"|format(action_matrix.summary.target_cash_weight_pct) }}% (€{{ "%.0f"|format(action_matrix.summary.target_cash_value_eur) }}){% if action_matrix.summary.gated_adds_count > 0 %} · Gated Additions: {{ action_matrix.summary.gated_adds_count }}{% endif %}_
 
 | Instrument | Holding / Asset | Sector | Current (€ / %) | Target % | Delta (€) | Action | Stop Policy | Research | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -94,6 +114,8 @@ _Capital: €{{ "%.0f"|format(action_matrix.summary.total_value_eur) }} · Regim
 {% if action_matrix.risk_diagnostics and action_matrix.risk_diagnostics.asset_diagnostics %}
 
 ### Riskfolio-Lib Risk Diagnostics & Risk Parity
+{{ hold_age() }}_Reading note: the Risk Status compares each holding's risk contribution with its own risk-parity share. It is a different test from the Action Matrix, which trims or adds to reach the target from the risk budget. A holding can read BALANCED here and still be trimmed above._
+
 _Engine: Riskfolio-Lib v{{ action_matrix.risk_diagnostics.summary.riskfolio_version }} · Solver: {{ action_matrix.risk_diagnostics.summary.solver_engine }} · Active Positions: {{ action_matrix.risk_diagnostics.summary.active_positions_count }}_
 
 | Holding / Asset | Proxy | Capital Wt | Volatility (Ann.) | Risk Contribution | Risk Skew | RP Wt | HRP Wt | Status |
@@ -105,7 +127,7 @@ _Engine: Riskfolio-Lib v{{ action_matrix.risk_diagnostics.summary.riskfolio_vers
 {% if staged_orders and staged_orders.summary and staged_orders.summary.total_tickets_count > 0 %}
 
 ## Staged Broker Order Tickets (WF-07 Stage 6)
-_Sovereign Manual Execution Gate · Total Executable Tickets: **{{ staged_orders.summary.total_tickets_count }}** · Capital Release (Batch 1): **€{{ "%.0f"|format(staged_orders.summary.batch_1_estimated_release_eur) }}** · Capital Deployment (Batch 2): **€{{ "%.0f"|format(staged_orders.summary.batch_2_estimated_deploy_eur) }}** · Net Cash Impact: **€{{ "%+.0f"|format(staged_orders.summary.net_estimated_cash_change_eur) }}**_
+{{ hold_age() }}_Sovereign Manual Execution Gate · Total Executable Tickets: **{{ staged_orders.summary.total_tickets_count }}** · Capital Release (Batch 1): **€{{ "%.0f"|format(staged_orders.summary.batch_1_estimated_release_eur) }}** · Capital Deployment (Batch 2): **€{{ "%.0f"|format(staged_orders.summary.batch_2_estimated_deploy_eur) }}** · Net Cash Impact: **€{{ "%+.0f"|format(staged_orders.summary.net_estimated_cash_change_eur) }}**_
 
 > ⚠️ **Sovereign Execution Notice**: Orders are staged strictly for manual review and sovereign entry into broker portals. Zero automated trade execution.
 
@@ -286,6 +308,9 @@ def render_report(snapshot: dict) -> str:
         staged_orders=snapshot.get("staged_orders"),
         action_watch_register=snapshot.get("action_watch_register"),
         research=snapshot.get("research"),
+        holdings_age=holdings_age(snapshot),
+        cluster_trend_rows=cluster_rows(snapshot),
+        regime_run=snapshot.get("regime_run"),
         top_movers=snapshot["top_movers"],
         contradictions=snapshot["contradictions"],
         events=snapshot.get("events", []),

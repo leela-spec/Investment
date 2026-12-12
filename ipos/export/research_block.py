@@ -369,11 +369,20 @@ def rerender(as_of: dt.date, exports_dir: Path | None = None, db_path: Path | No
     snap_path = base / as_of.isoformat() / "snapshot.json"
     snap = _load_json(snap_path)
     snap["research"] = build_research_block(as_of)
-    refresh_reconciliation(snap)
-    snap_mod.validate(snap)
-    paths = snap_mod.write_snapshot(snap, as_of, base)
-    paths["report"] = write_report(snap, as_of, base)
     with connect(db_path, read_only=True) as con:
+        # the like-for-like change, regime age and cluster price trend come from the
+        # warehouse history, so a re-render refreshes them too (no data pull, no scoring)
+        for key, fn in (("budget_attribution", snap_mod._budget_attribution),
+                        ("regime_run", snap_mod._regime_run),
+                        ("cluster_trend", snap_mod._cluster_trend)):
+            val = fn(con, as_of)
+            if val is not None:
+                snap[key] = val
+            else:
+                snap.pop(key, None)
+        snap_mod.validate(snap)
+        paths = snap_mod.write_snapshot(snap, as_of, base)
+        paths["report"] = write_report(snap, as_of, base)
         paths.update(write_html(con, snap, as_of, base))
     return paths
 

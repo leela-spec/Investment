@@ -19,6 +19,7 @@ from jinja2 import Environment
 from ipos.aggregate.contradictions import module_members
 from ipos.aggregate.portfolio import portfolio_vs_stance
 from ipos.aggregate.regime import RISK_SCALER
+from ipos.export.report_facts import cluster_rows, holdings_age
 from ipos.export.snapshot import EXPORTS_DIR
 from ipos.report.charts import (
     QUADRANTS,
@@ -212,6 +213,11 @@ th { color: var(--muted); font-weight: 600; }
 .card.high { border-color:#b2182b; } .card.med { border-color:#e08214; } .card.low { border-color:#999; }
 .card .sev { font-size:11px; text-transform:uppercase; color:var(--muted); }
 .pill { display:inline-block; padding:2px 8px; border-radius: 10px; font-size:12px; font-weight:600; }
+.trend { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; white-space:nowrap; }
+.trend-favorable { background:#dfeaf5; color:#1f5a96; } .trend-unfavorable { background:#f6e4d2; color:#9a4a0a; }
+.trend-neutral { background:#e8ebef; color:#5b6674; }
+.tscroll { overflow-x:auto; max-width:100%; }
+code { overflow-wrap:anywhere; }
 .rs { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; font-weight:600; white-space:nowrap; }
 .rs-fav { background:rgba(46,160,67,.18); color:#2a8a3e; } .rs-unfav { background:rgba(207,34,46,.16); color:#c0392b; }
 .rs-mid, .rs-na { background:rgba(128,128,128,.18); color:var(--muted); }
@@ -355,10 +361,10 @@ _TEMPLATE = """<!doctype html>
 <div class="changed">
   <div class="chg"><div class="k">{{ concept_tt("risk_budget", "Risk budget")|safe }}</div>
     <div class="v">{% if s.budget_attribution %}{{ "%+.1f"|format(s.budget_attribution.delta) }} pts{% else %}—{% endif %}</div>
-    <div class="n">{% if s.budget_attribution %}base {{ "%.1f"|format(s.budget_attribution.base_from) }} → {{ "%.1f"|format(s.budget_attribution.base_to) }}{% else %}no prior week in the aggregate layer{% endif %}</div></div>
+    <div class="n">{% if s.budget_attribution %}base {{ "%.1f"|format(s.budget_attribution.base_from) }} → {{ "%.1f"|format(s.budget_attribution.base_to) }}{% else %}no prior week in the aggregate layer{% endif %}{% if s.budget_attribution and s.budget_attribution.basis == "backfill_budget" %} <span class="sub">(recomputed, like for like)</span>{% endif %}</div></div>
   <div class="chg"><div class="k">{{ concept_tt("regime", "Regime")|safe }}</div>
     <div class="v">{% if regime_flip %}{{ regime_flip[0] }} → {{ regime_flip[1] }}{% else %}{{ s.regime.label or "—" }}{% endif %}</div>
-    <div class="n">{% if regime_flip %}flipped this week{% elif regime_age %}unchanged for {{ regime_age }} week{{ "s" if regime_age != 1 }}{% else %}no prior week{% endif %}</div></div>
+    <div class="n">{% if regime_flip %}flipped this week{% elif s.regime_run %}unchanged for {{ s.regime_run.weeks }} week{{ "s" if s.regime_run.weeks != 1 }}, since {{ s.regime_run.since }}{% elif regime_age %}unchanged for {{ regime_age }} week{{ "s" if regime_age != 1 }}{% else %}no prior week{% endif %}</div></div>
   <div class="chg"><div class="k">{{ concept_tt("breadth", "Breadth")|safe }}</div>
     <div class="v">{% if s.breadth.pct_above_50 is not none %}{{ "%.0f"|format(s.breadth.pct_above_50) }}%{% else %}—{% endif %}</div>
     <div class="n">{{ s.breadth.n_above_50 }} of {{ s.breadth.n_scored }} above 50{% if breadth_spark %} {{ breadth_spark|safe }}{% endif %}</div></div>
@@ -372,8 +378,9 @@ _TEMPLATE = """<!doctype html>
 {% if s.budget_attribution %}
 <h3 class="sub" style="margin:16px 0 4px">{{ concept_tt("budget_attribution", "Which modules moved the budget")|safe }}</h3>
 {{ contribution_bars|safe }}
-<div class="sub" style="margin:2px 0 0">Contributions to the {{ concept_tt("base_risk_budget", "base budget")|safe }} sum to {{ "%+.2f"|format(s.budget_attribution.delta) }} points ({{ s.budget_attribution.prev_as_of }} → {{ as_of }}). Blue lifted the budget, red cut it.</div>
-{% endif %}
+<div class="sub" style="margin:2px 0 0">Contributions to the {{ concept_tt("base_risk_budget", "base budget")|safe }} sum to {{ "%+.2f"|format(s.budget_attribution.delta) }} points ({{ s.budget_attribution.prev_as_of }} → {{ as_of }}). Blue lifted the budget, red cut it.{% if s.budget_attribution.basis == "backfill_budget" %} Both weeks are recomputed from the warehouse history with the same rules, as on the dashboard.{% endif %}</div>
+{% for note in s.budget_attribution.get("notes", []) %}<div class="sub" style="margin:2px 0 0">⚠ {{ note }}</div>
+{% endfor %}{% endif %}
 
 <h2>{{ concept_tt("stance_vector", "Stance vector")|safe }}</h2>
 <table><thead><tr><th>Dimension</th><th>{{ concept_tt("tilt", "Tilt")|safe }}</th><th class="num">Now</th><th>{{ agg_weeks }}w path</th><th class="num">vs 1m</th></tr></thead><tbody>
@@ -455,10 +462,23 @@ _TEMPLATE = """<!doctype html>
 <div class="sub">Total portfolio value: €{{ "%.0f"|format(s.portfolio.total_value_eur) }}</div>
 {% else %}<div class="sub">Drop a portfolio CSV export in <code>data/inbox/</code> (<code>portfolio*.csv</code>) to compare your actual exposure against this week's stance vector.</div>{% endif %}
 
+{% macro hold_age() %}{% if holdings_age %}<div class="banner {{ "ok" if holdings_age.level == "ok" else "warn" }}">{{ "⚠ " if holdings_age.level != "ok" }}{{ holdings_age.text }}</div>{% endif %}{% endmacro %}
 {% if s.action_matrix and s.action_matrix.summary %}
+{% set recon = s.portfolio.reconciliation if s.portfolio else none %}
+{% if recon %}
+<h2>{{ concept_tt("reconciliation", "Holdings reconciliation")|safe }}</h2>
+{{ hold_age() }}
+<div class="banner {{ "ok" if recon.status == "OK" else "warn" }}"><strong>{{ recon.status|replace("_", " ") }}</strong> · {{ recon.n_in_export }} positions in the broker exports, {{ recon.n_in_matrix }} in the action matrix, {{ recon.n_mapped_not_in_export }} mapping line{{ "s" if recon.n_mapped_not_in_export != 1 }} with no position · export total €{{ "%.0f"|format(recon.inbox_total_eur) }}, matrix total €{{ "%.0f"|format(recon.snapshot_total_eur) }}{% if recon.inbox_changed_since_snapshot %} · <strong>the export changed since this snapshot</strong>{% endif %}
+<div class="sub" style="margin:4px 0 0">{{ recon.note }}</div></div>
+{% if recon.mapped_not_in_export %}<details class="rs-more"><summary>{{ recon.n_mapped_not_in_export }} mapping lines with no position</summary>
+<div class="sub">{% for m in recon.mapped_not_in_export %}{{ m.name }} <code>{{ m.instrument }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</div></details>{% endif %}
+{% for key, label in [("in_export_not_in_matrix", "In an export, not in the matrix"), ("in_export_no_module", "In an export, no module"), ("in_export_no_sector", "In an export, no sector")] %}{% if recon[key] %}<div class="sub">{{ label }}: {% for m in recon[key] %}{{ m.name if m.name is defined else m }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}{% endfor %}
+{% endif %}
 {% if s.action_matrix.summary.macro_decision %}
 {% set md = s.action_matrix.summary.macro_decision %}
 <h2>Macro-to-Portfolio Decision Flow (WF-07 Stage 4)</h2>
+{{ hold_age() }}
+<div class="sub">Two different measures per cluster, side by side: <strong>Macro tilt</strong> is Machine B's stance flow from this report's modules; <strong>Price trend</strong> is the sector price trend the dashboard shows (Favorable / Neutral / Unfavorable). They can disagree.</div>
 <div class="sub" style="margin-bottom: 8px;">
   Macro Confidence: <strong>{{ "%.1f"|format(md.macro_confidence) }}%</strong> (Gate: <strong>{{ md.gating.confidence_gate }}</strong>) · 
   Rebalance Gating: <strong>{{ "ADDITIONS PERMITTED" if md.gating.allow_adds else "ADDITIONS GATED (TRIMS / EXITS ONLY)" }}</strong> · 
@@ -470,7 +490,8 @@ _TEMPLATE = """<!doctype html>
       <th>Sector Cluster</th>
       <th class="num">Current Value</th>
       <th class="num">Macro Tilt</th>
-      <th style="text-align:center;">Stance Flow</th>
+      <th style="text-align:center;">{{ concept_tt("macro_tilt", "Macro tilt (Machine B)")|safe }}</th>
+      <th style="text-align:center;">{{ concept_tt("price_trend", "Price trend (sector prices)")|safe }}</th>
       <th class="num">Target %</th>
       <th class="num">Delta %</th>
       <th>Active Alerts</th>
@@ -492,6 +513,8 @@ _TEMPLATE = """<!doctype html>
           <span class="pill" style="background:#f3f4f6; color:#6b7280;">NEUTRAL</span>
         {% endif %}
       </td>
+      {% set tr = cluster_trend_rows.get(sa.sector_id) %}
+      <td style="text-align:center;">{% if tr %}<span class="trend trend-{{ tr.css }}">{{ tr.word }} {{ tr.arrow }}</span>{% else %}<span class="sub">—</span>{% endif %}</td>
       <td class="num"><strong>{{ "%.1f"|format(sa.target_weight_pct) }}%</strong><br><span class="sub">€{{ "%.0f"|format(sa.target_value_eur) }}</span></td>
       <td class="num" style="font-weight:600; color: {{ '#b91c1c' if sa.delta_weight_pct < -1.0 else ('#15803d' if sa.delta_weight_pct > 1.0 else 'inherit') }};">
         {{ "%+.1f"|format(sa.delta_weight_pct) }}%
@@ -505,6 +528,7 @@ _TEMPLATE = """<!doctype html>
 {% endif %}
 
 <h2>Action Matrix (Monday Execution & Stop Policies)</h2>
+{{ hold_age() }}
 <div class="sub" style="margin-bottom: 8px;">
   Total Capital: <strong>€{{ "%.0f"|format(s.action_matrix.summary.total_value_eur) }}</strong> · 
   Regime: <strong>{{ s.action_matrix.summary.regime_label }}</strong> (scaler {{ s.action_matrix.summary.risk_scaler }}) · 
@@ -561,6 +585,8 @@ _TEMPLATE = """<!doctype html>
   <h3 style="margin: 0; font-size: 1.1rem;">Riskfolio-Lib Risk Diagnostics & Risk Parity</h3>
   <span class="sub">Engine: <strong>Riskfolio-Lib v{{ s.action_matrix.risk_diagnostics.summary.riskfolio_version }}</strong> · Model: <strong>Classic MV / RP</strong></span>
 </div>
+{{ hold_age() }}
+<div class="sub">Reading note: the <strong>Risk Status</strong> below compares each holding's risk contribution with its own risk-parity share. It is a different test from the Action Matrix, which trims or adds to reach the target from the risk budget. A holding can read BALANCED here and still be trimmed above.</div>
 <table style="margin-top: 0.5rem;">
   <thead>
     <tr>
@@ -605,6 +631,7 @@ _TEMPLATE = """<!doctype html>
 {% if s.staged_orders and s.staged_orders.summary and s.staged_orders.summary.total_tickets_count > 0 %}
 {% set so = s.staged_orders %}
 <h2>Staged Broker Order Tickets (WF-07 Stage 6)</h2>
+{{ hold_age() }}
 <div class="sub" style="margin-bottom: 12px;">
   Sovereign Manual Execution Gate · Total Executable Tickets: <strong>{{ so.summary.total_tickets_count }}</strong> · 
   Capital Release (Batch 1): <strong>€{{ "%.0f"|format(so.summary.batch_1_estimated_release_eur) }}</strong> · 
@@ -843,7 +870,7 @@ _TEMPLATE = """<!doctype html>
       <td>{{ w.action_or_condition }}</td>
       <td><span class="pill" style="background:{{ '#fef3c7; color:#b45309;' if w.status == 'TRIGGERED' else '#eaf6ec; color:#15803d;' }}">{{ w.status }}</span></td>
       <td class="sub">{{ w.reason_short }}</td>
-      <td class="sub">{% for ref in w.evidence_refs %}{% if ref.startswith("http://127.0.0.1:3000/") %}<a href="{{ ref|e }}">Karakeep source</a>{% else %}<code>{{ ref|e }}</code>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td class="sub">{% for ref in w.evidence_refs %}{% if ref.startswith("http://127.0.0.1:3000/") %}<span class="sub">Karakeep bookmark {{ ref.split("/")[-1].split("#")[0]|e }} (local service, not linked)</span>{% else %}<code>{{ ref|e }}</code>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
     </tr>
     {% endfor %}
     {% for a in s.action_watch_register.active_actions %}
@@ -854,7 +881,7 @@ _TEMPLATE = """<!doctype html>
       <td>{{ a.action_or_condition }}</td>
       <td><span class="pill" style="background:{{ '#fef3c7; color:#b45309;' if a.status == 'TRIGGERED' else '#eaf6ec; color:#15803d;' }}">{{ a.status }}</span></td>
       <td class="sub">{{ a.reason_short }}</td>
-      <td class="sub">{% for ref in a.evidence_refs %}{% if ref.startswith("http://127.0.0.1:3000/") %}<a href="{{ ref|e }}">Karakeep source</a>{% else %}<code>{{ ref|e }}</code>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td class="sub">{% for ref in a.evidence_refs %}{% if ref.startswith("http://127.0.0.1:3000/") %}<span class="sub">Karakeep bookmark {{ ref.split("/")[-1].split("#")[0]|e }} (local service, not linked)</span>{% else %}<code>{{ ref|e }}</code>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -892,11 +919,13 @@ _TEMPLATE = """<!doctype html>
 
 <div class="foot">IPOS — local-first weekly macro process. Deterministic artifact; re-runs are byte-identical for a fixed as_of.
 {% if s.playbook_selection %}<div style="margin-top:4px">{{ concept_tt("playbook_selection", "Playbook modules surfaced")|safe }} for this week's narration: {% for ref in s.playbook_selection %}<code>{{ ref }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}</div>
+<div style="margin-top:6px"><a href="../../index.html">Start page</a> · as of {{ as_of }}</div>
 </div></body></html>
 """
 
 
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+_TABLE_RE = re.compile(r"<table\b.*?</table>", re.S)
 
 
 def _inline(text: str) -> str:
@@ -1089,7 +1118,9 @@ def render_html(con: duckdb.DuckDBPyConnection, snapshot: dict, as_of: dt.date) 
 
     env = Environment(autoescape=False, keep_trailing_newline=True)
     tmpl = env.from_string(_TEMPLATE)
-    return tmpl.render(
+    page = tmpl.render(
+        holdings_age=holdings_age(snapshot),
+        cluster_trend_rows=cluster_rows(snapshot),
         css=_CSS,
         as_of=snapshot["as_of"],
         s=snapshot,
@@ -1144,6 +1175,8 @@ def render_html(con: duckdb.DuckDBPyConnection, snapshot: dict, as_of: dt.date) 
         txt=text_on,
         esc=_html.escape,
     )
+    # every table scrolls inside its own box, so a wide table never widens the page
+    return _TABLE_RE.sub(lambda m: f'<div class="tscroll">{m.group(0)}</div>', page)
 
 
 def write_html(

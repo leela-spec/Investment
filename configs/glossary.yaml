@@ -60,6 +60,23 @@ concepts:
     body: >
       Qualitative macro theses, invalidation triggers, and proposed portfolio actions
       extracted with source-grounded verbatim provenance from research briefings and media (E05/E06).
+  reconciliation:
+    title: "Holdings reconciliation"
+    body: >
+      Checks the broker exports against the instrument mapping and the action matrix. A mapping
+      line with no position in any export has no matrix row: it is closed, or missing from an
+      export. The date and age of the export are shown beside it.
+  macro_tilt:
+    title: "Macro tilt (Machine B)"
+    body: >
+      Machine B's stance for the cluster, from this report's macro modules: TAILWIND, HEADWIND or
+      NEUTRAL, with the multiplier applied to its target weight. Not a price view.
+  price_trend:
+    title: "Price trend (sector prices)"
+    body: >
+      The sector price trend of the cluster's sectors, as on the dashboard: Favorable, Neutral or
+      Unfavorable, with the direction over four weeks. A different measure from the macro tilt; the
+      two can disagree.
   research_notes:
     title: "Research notes"
     body: >

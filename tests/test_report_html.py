@@ -204,7 +204,8 @@ def test_reports_link_research_items_to_local_custody(populated_db, as_of):
 
     markdown = render_report(snap)
 
-    assert f'href="{custody_url}"' in html
+    # the local Karakeep service is not always running: html names the bookmark, no dead link
+    assert f'href="{custody_url}"' not in html and "Karakeep bookmark bookmark-1" in html
     assert custody_url in markdown
     assert "WATCH items are monitoring-only" in html
     assert "WATCH items are monitoring-only" in markdown

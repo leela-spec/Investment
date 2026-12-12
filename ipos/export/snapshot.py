@@ -104,7 +104,7 @@ def _recurrence(
     return counts, len(observed)
 
 
-def _budget_attribution(con: duckdb.DuckDBPyConnection, as_of: dt.date) -> dict | None:
+def _aggregate_attribution(con: duckdb.DuckDBPyConnection, as_of: dt.date) -> dict | None:
     """Decompose the week-on-week change in the *base* risk budget into one
     additive contribution per module.
 
@@ -155,6 +155,112 @@ def _budget_attribution(con: duckdb.DuckDBPyConnection, as_of: dt.date) -> dict 
         "delta": _r(sum(now.values()) - sum(prev.values())),
         "contributions": contributions,
     }
+
+
+def _has_table(con: duckdb.DuckDBPyConnection, name: str) -> bool:
+    return bool(con.execute(
+        "SELECT count(*) FROM information_schema.tables WHERE table_name = ?", [name]).fetchone()[0])
+
+
+def _backfill_attribution(con: duckdb.DuckDBPyConnection, as_of: dt.date) -> dict | None:
+    """Like-for-like weekly change from the warehouse history (``backfill_budget``):
+    both weeks come from the same table, the same rules and the same data vintage,
+    which is also what the Machine A dashboard shows. ``contrib_<module>`` is each
+    module's weighted contribution to the base budget, so the per-module differences
+    sum to the change in the base budget exactly."""
+    if not _has_table(con, "backfill_budget"):
+        return None
+    prev_day = as_of - dt.timedelta(weeks=1)
+    cols = [c[0] for c in con.execute("DESCRIBE backfill_budget").fetchall() if c[0].startswith("contrib_")]
+    sel = "base_risk_budget, " + ", ".join(cols)
+    now = con.execute(f"SELECT {sel} FROM backfill_budget WHERE as_of_date = ?", [as_of]).fetchone()
+    prev = con.execute(f"SELECT {sel} FROM backfill_budget WHERE as_of_date = ?", [prev_day]).fetchone()
+    if now is None or prev is None or now[0] is None or prev[0] is None:
+        return None
+    contributions = [
+        {"module": c[len("contrib_"):], "contribution": _r((now[i + 1] or 0.0) - (prev[i + 1] or 0.0))}
+        for i, c in enumerate(cols)
+    ]
+    contributions.sort(key=lambda c: (-abs(c["contribution"]), c["module"]))
+    return {
+        "prev_as_of": prev_day.isoformat(),
+        "base_from": _r(prev[0]), "base_to": _r(now[0]), "delta": _r(now[0] - prev[0]),
+        "contributions": contributions, "basis": "backfill_budget",
+    }
+
+
+def _stored_snapshot_base(day: dt.date) -> float | None:
+    p = EXPORTS_DIR / day.isoformat() / "snapshot.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))["regime"]["base_risk_budget"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _budget_attribution(con: duckdb.DuckDBPyConnection, as_of: dt.date) -> dict | None:
+    """Weekly change in the base risk budget, like with like.
+
+    Prefers the warehouse history (``backfill_budget``: both weeks recomputed
+    together, same as the dashboard); falls back to the aggregate layer when the
+    history is absent. ``notes`` says, in one line each, when another source
+    disagrees: this run's own aggregate layer, or the previously STORED snapshot
+    (which may have been built from older inputs and is never used as the baseline)."""
+    agg = _aggregate_attribution(con, as_of)
+    out = _backfill_attribution(con, as_of)
+    if out is None:
+        if agg is not None:
+            agg["basis"] = "aggregate_layer"
+        return agg
+    notes = []
+    if agg is not None and abs(agg["delta"] - out["delta"]) > 0.05:
+        notes.append(
+            f"This run's aggregate layer gives base {agg['base_to']:.1f} and a change of {agg['delta']:+.1f} "
+            f"(from {agg['base_from']:.1f}); the history table gives {out['base_to']:.1f} and {out['delta']:+.1f}: "
+            "same rules, later data revisions. The history table is used so this page matches the dashboard.")
+    stored = _stored_snapshot_base(dt.date.fromisoformat(out["prev_as_of"]))
+    if stored is not None and abs(stored - out["base_from"]) > 0.3:
+        notes.append(
+            f"The stored snapshot of {out['prev_as_of']} says base {stored:.1f}; it was built from older inputs "
+            f"(recomputed: {out['base_from']:.1f}) and is not used as the baseline.")
+    if notes:
+        out["notes"] = notes
+    return out
+
+
+def _regime_run(con: duckdb.DuckDBPyConnection, as_of: dt.date) -> dict | None:
+    """How long the current regime label has held, counted from the weekly history
+    (``backfill_budget``), not from the number of stored snapshot rows."""
+    if not _has_table(con, "backfill_budget"):
+        return None
+    rows = con.execute(
+        "SELECT as_of_date, regime_label FROM backfill_budget WHERE as_of_date <= ? "
+        "ORDER BY as_of_date DESC", [as_of]).fetchall()
+    if not rows or rows[0][1] is None:
+        return None
+    label, weeks, since = rows[0][1], 0, rows[0][0]
+    for day, lab in rows:
+        if lab != label:
+            break
+        weeks, since = weeks + 1, day
+    prev_label = next((lab for _d, lab in rows if lab != label), None)
+    return {"label": label, "weeks": weeks, "since": since.isoformat(),
+            "previous_label": prev_label, "source": "backfill_budget"}
+
+
+def _cluster_trend(con: duckdb.DuckDBPyConnection, as_of: dt.date) -> dict | None:
+    """Sector price-trend verdict per cluster (``cluster_weekly``), the measure the
+    dashboard shows. Different from Machine B's macro tilt; the report prints both."""
+    if not _has_table(con, "cluster_weekly"):
+        return None
+    wk = con.execute("SELECT max(week_end) FROM cluster_weekly WHERE week_end <= ?", [as_of]).fetchone()[0]
+    if wk is None:
+        return None
+    rows = con.execute(
+        "SELECT cluster_id, score_mean, n_favorable, n_unfavorable, state, direction "
+        "FROM cluster_weekly WHERE week_end = ? ORDER BY cluster_id", [wk]).fetchall()
+    return {"week_end": wk.isoformat(), "clusters": {
+        r[0]: {"score_mean": _r(r[1]), "n_favorable": r[2], "n_unfavorable": r[3],
+               "state": r[4], "direction": r[5]} for r in rows}}
 
 
 def build_snapshot(con: duckdb.DuckDBPyConnection, registry: Registry, as_of: dt.date) -> dict:
@@ -414,6 +520,12 @@ def build_snapshot(con: duckdb.DuckDBPyConnection, registry: Registry, as_of: dt
     attribution = _budget_attribution(con, as_of)
     if attribution is not None:
         snapshot["budget_attribution"] = attribution
+    regime_run = _regime_run(con, as_of)
+    if regime_run is not None:
+        snapshot["regime_run"] = regime_run
+    cluster_trend = _cluster_trend(con, as_of)
+    if cluster_trend is not None:
+        snapshot["cluster_trend"] = cluster_trend
     if portfolio_block is not None:
         snapshot["portfolio"] = portfolio_block
     if action_matrix_block is not None:
