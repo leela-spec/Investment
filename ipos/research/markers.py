@@ -218,7 +218,7 @@ def _class_target_list(rec: dict[str, Any], res: dict[str, Any], part: str, seri
     cls, m = res["class"], res.get("matched") or {}
     out: list[dict[str, Any]] = []
     for t in cfg["class_targets"].get(cls, []):
-        if cls in ("HELD", "CANDIDATE", "UNIVERSE"):
+        if cls in ("HELD", "MAPPED_NOT_IN_EXPORT", "CANDIDATE", "UNIVERSE"):
             ins = rec.get("instrument") or {}
             tid = m.get("isin") or "name:" + norm_name(m.get("name") or ins.get("name") or rec.get("entity", ""))
             out.append({"kind": "stock", "id": tid, "polarity": t["polarity"], "group": cls,
@@ -527,7 +527,8 @@ def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Opt
     cfg = cfg or load_config()
     folders = discover_folders() if folders is None else folders
     records, info = load_records(folders, canonical=load_canonical())
-    built = build_markers(records, resolver or Resolver(load_sources()), cfg, labels or Labels(), Warehouse(warehouse, retries=6, wait=10.0), as_of)
+    resolver_obj = resolver or Resolver(load_sources())
+    built = build_markers(records, resolver_obj, cfg, labels or Labels(), Warehouse(warehouse, retries=6, wait=10.0), as_of)
     mk = built["markers"]
     by_kind: dict[str, int] = {}
     for m in mk:
@@ -543,6 +544,7 @@ def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Opt
                    "records_unmapped": len(built["unmapped"]), "records_partial": len(built["partial"])},
         "folders": [Path(f).as_posix() for f in folders], "sources": info["documents"],
         "superseded_folders": info["superseded_folders"],
+        "holdings": {"as_of": resolver_obj.s.holdings_as_of, "n_positions": len(resolver_obj.s.held_isins)},
         "markers": mk, "consensus": cons, "unmapped": built["unmapped"], "partial": built["partial"],
     }
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)

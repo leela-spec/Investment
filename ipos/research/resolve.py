@@ -2,7 +2,11 @@
 
 Maps the `instrument` block and `entity` text of a highlight record to one class:
 
-  HELD            match in the owner's holdings (portfolio_mapping.yaml, broker exports under data/inbox/)
+  HELD            a REAL position in the latest broker exports (ipos.etl.portfolio_csv.load_positions: both brokers, PDF
+                  included); joined by WKN/ISIN first, then normalised name
+  MAPPED_NOT_IN_EXPORT   the instrument is a line of portfolio_mapping.yaml (or flagged in_holdings in the alert universe)
+                  but has no position in the latest export: shown as "in mapping, not in latest export (<date>)", never
+                  as HELD and never as CANDIDATE
   UNIVERSE        in configs/alert_universe.yaml, not held
   INDEX/COMMODITY/FX/CRYPTO   known market series; `series` = Machine A registry id, or None when the registry has none
   SECTOR          a sector cluster of portfolio_mapping.yaml
@@ -23,6 +27,7 @@ import io
 import json
 import re
 import sys
+import datetime as dt
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -89,7 +94,10 @@ def read_export_rows(path: Path) -> list[dict[str, str]]:
 class Sources:
     """Everything the resolver reads, as plain data (tests build this directly)."""
 
-    held_isins: set[str] = field(default_factory=set)
+    held_isins: set[str] = field(default_factory=set)       # ISINs with a real position (quantity > 0) in the latest exports
+    mapped_isins: set[str] = field(default_factory=set)     # ISINs that are lines of portfolio_mapping.yaml
+    holdings_as_of: Optional[str] = None                    # latest export date (ISO), None when no export was read
+    holdings_files: list[dict[str, Any]] = field(default_factory=list)   # [{"file", "date"}]
     isin_name: dict[str, str] = field(default_factory=dict)      # ISIN -> display name
     isin_sector: dict[str, str] = field(default_factory=dict)    # ISIN -> sector cluster
     isin_module: dict[str, str] = field(default_factory=dict)    # ISIN -> module
@@ -124,6 +132,42 @@ def _yaml(path: Path) -> dict[str, Any]:
         return {}
 
 
+_DATE_DMY = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})")
+_DATE_ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+
+
+def export_date(path: Path) -> Optional[dt.date]:
+    """Date of one broker export: dd.mm.yyyy or yyyy-mm-dd in the file name, else the file's modification date."""
+    name = Path(path).name
+    try:
+        m = _DATE_DMY.search(name)
+        if m:
+            return dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        m = _DATE_ISO.search(name)
+        if m:
+            return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        return dt.date.fromtimestamp(Path(path).stat().st_mtime)
+    except (ValueError, OSError):
+        return None
+
+
+def load_holdings_positions(inbox: Path) -> tuple[set[str], Optional[str], list[dict[str, Any]]]:
+    """Real positions from ipos.etl.portfolio_csv.load_positions (every broker export in the inbox, PDF included).
+    Returns (ISINs with quantity > 0, latest export date ISO or None, [{"file", "date"}])."""
+    try:
+        from ipos.etl import portfolio_csv as pc
+        files = pc.all_portfolio_files(Path(inbox))
+        df = pc.load_positions(inbox=Path(inbox)) if files else None
+    except Exception:  # unreadable export: no positions, never a guessed holding
+        return set(), None, []
+    info = [{"file": f.name, "date": (export_date(f).isoformat() if export_date(f) else None)} for f in files]
+    dates = [i["date"] for i in info if i["date"]]
+    if df is None or df.empty:
+        return set(), (max(dates) if dates else None), info
+    held = {str(r["instrument"]).upper() for _, r in df.iterrows() if float(r["quantity"]) > 0}
+    return held, (max(dates) if dates else None), info
+
+
 def load_sources(
     mapping_path: Path = MAPPING_PATH,
     universe_path: Path = UNIVERSE_PATH,
@@ -135,7 +179,7 @@ def load_sources(
     m = _yaml(mapping_path)
     names = m.get("instrument_names") or {}
     for isin, mod in (m.get("mappings") or {}).items():
-        s.held_isins.add(str(isin).upper())
+        s.mapped_isins.add(str(isin).upper())
         s.isin_module[str(isin).upper()] = str(mod)
     for isin, nm in names.items():
         s.add_identity(str(isin), str(nm))
@@ -144,12 +188,9 @@ def load_sources(
 
     if inbox is not None and Path(inbox).is_dir():
         for p in sorted(Path(inbox).rglob("*.csv")):
-            rows = read_export_rows(p)
-            top_level = p.parent == Path(inbox)
-            for r in rows:
+            for r in read_export_rows(p):              # identity only (WKN <-> ISIN <-> name); archived exports included
                 s.add_identity(r["isin"], r["name"], r["wkn"])
-                if top_level:
-                    s.held_isins.add(r["isin"])
+        s.held_isins, s.holdings_as_of, s.holdings_files = load_holdings_positions(Path(inbox))
 
     for e in (_yaml(universe_path).get("universe") or []):
         s.universe.append({"symbol": e.get("symbol"), "name": e.get("name", ""), "in_holdings": bool(e.get("in_holdings")),
@@ -222,6 +263,9 @@ class Resolver:
         hits = self._universe_by_name.get(norm_name(name), [])
         return hits[0] if len(hits) == 1 else None
 
+    def _not_in_export(self) -> str:
+        return "in mapping, not in latest export" + (f" ({self.s.holdings_as_of})" if self.s.holdings_as_of else "")
+
     def _also_via(self, name: str, exclude: Optional[str]) -> list[str]:
         n = norm_name(name).split()
         if not n:
@@ -279,9 +323,14 @@ class Resolver:
         if isin and isin in self.s.held_isins:
             return Resolution("HELD", method, matched=self._matched_holding(isin, uni), vehicle_match=veh,
                               also_via=self._also_via(name, isin))
-        if uni and uni["in_holdings"] and not isin:
-            return Resolution("HELD", "universe_flag", matched={"name": uni["name"], "universe_symbol": uni["symbol"],
-                              "universe_skipped": uni["skipped"]}, vehicle_match=veh)
+        if isin and isin in self.s.mapped_isins:
+            return Resolution("MAPPED_NOT_IN_EXPORT", method, reason=self._not_in_export(),
+                              matched={**self._matched_holding(isin, uni), "holdings_as_of": self.s.holdings_as_of},
+                              vehicle_match=veh, also_via=self._also_via(name, isin))
+        if uni and uni["in_holdings"]:
+            return Resolution("MAPPED_NOT_IN_EXPORT", "universe_flag", reason=self._not_in_export() + " (alert-universe in_holdings flag)",
+                              matched={"name": uni["name"], "universe_symbol": uni["symbol"], "universe_skipped": uni["skipped"],
+                                       "holdings_as_of": self.s.holdings_as_of}, vehicle_match=veh)
         if uni:
             return Resolution("UNIVERSE", method or "universe_name", matched=self._matched_holding(isin, uni) if isin else
                               {"name": uni["name"], "universe_symbol": uni["symbol"], "universe_skipped": uni["skipped"]},
@@ -361,7 +410,7 @@ class Resolver:
         return {"record_id": rec.get("id"), "entity": rec.get("entity"), **res.to_dict()}
 
 
-_GROUP = {"HELD": "HELD", "CANDIDATE": "CANDIDATE", "UNRESOLVED": "UNRESOLVED", "UNIVERSE": "UNIVERSE",
+_GROUP = {"HELD": "HELD", "MAPPED_NOT_IN_EXPORT": "MAPPED_NOT_IN_EXPORT", "CANDIDATE": "CANDIDATE", "UNRESOLVED": "UNRESOLVED", "UNIVERSE": "UNIVERSE",
           "INDEX": "INDEX_COMMODITY_FX", "COMMODITY": "INDEX_COMMODITY_FX", "FX": "INDEX_COMMODITY_FX",
           "CRYPTO": "INDEX_COMMODITY_FX"}
 
@@ -392,7 +441,12 @@ def resolve_records(records: Iterable[dict[str, Any]], resolver: Optional[Resolv
     counts: dict[str, int] = {}
     for r in rows:
         counts[r["class"]] = counts.get(r["class"], 0) + 1
-    return {"counts": dict(sorted(counts.items())), "instruments": group_instruments(recs, rows), "records": rows}
+    s = rv.s
+    holdings = {"as_of": s.holdings_as_of, "files": s.holdings_files, "n_positions": len(s.held_isins),
+                "n_mapped_without_position": len(s.mapped_isins - s.held_isins),
+                "source": "ipos.etl.portfolio_csv.load_positions (both brokers, PDF included); HELD = a position with quantity > 0",
+                "label": f"holdings as of {s.holdings_as_of}" if s.holdings_as_of else "no broker export read"}
+    return {"holdings": holdings, "counts": dict(sorted(counts.items())), "instruments": group_instruments(recs, rows), "records": rows}
 
 
 def main(argv: Optional[list[str]] = None) -> int:

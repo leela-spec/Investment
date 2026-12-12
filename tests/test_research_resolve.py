@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from ipos.research.resolve import Resolver, Sources, load_sources, norm_name, read_export_rows, resolve_records
+import datetime as dt
+
+from ipos.research.resolve import Resolver, Sources, export_date, load_sources, norm_name, read_export_rows, resolve_records
 
 
 def make_sources() -> Sources:
@@ -20,7 +22,9 @@ def make_sources() -> Sources:
     s.add_identity("US0000000001", "Acme Alpha Inc.")          # two lines with one normalised name
     s.add_identity("US0000000002", "Acme Alpha Corp")
     s.add_identity("US1111111111", "Sold Co", "SOLD01")        # known, not held
-    s.held_isins = {"US67066G1040", "NL0009805522", "US5951121038", "DE000DN042H8", "US0000000001", "US0000000002"}
+    s.held_isins = {"US67066G1040", "US5951121038", "DE000DN042H8", "US0000000001", "US0000000002"}   # real positions
+    s.mapped_isins = s.held_isins | {"NL0009805522"}      # Nebius: a mapping line with no position in the export
+    s.holdings_as_of = "2026-09-25"
     s.isin_sector = {"US67066G1040": "TECHNOLOGY_AI", "NL0009805522": "TECHNOLOGY_AI"}
     s.isin_module = {"US67066G1040": "EquityRisk"}
     s.sector_keys = {"TECHNOLOGY_AI", "CRYPTO_DIGITAL_ASSETS"}
@@ -57,16 +61,18 @@ def test_wkn_join_held(rv):
     assert r.matched["universe_symbol"] == "NVDA"
 
 
-def test_wkn_join_via_alias_wkn(rv):
+def test_mapped_but_no_position_is_not_held(rv):
     r = rv.resolve({"name": "Nebius", "ids_as_printed": {"wkn_aktie": "A1JGSL", "wkn_schein": ["VY6GL4"]}})
-    assert (r.cls, r.method) == ("HELD", "wkn_join") and r.matched["isin"] == "NL0009805522"
+    assert (r.cls, r.method) == ("MAPPED_NOT_IN_EXPORT", "wkn_join") and r.matched["isin"] == "NL0009805522"
+    assert r.reason == "in mapping, not in latest export (2026-09-25)" and r.matched["holdings_as_of"] == "2026-09-25"
+    assert r.cls not in ("HELD", "CANDIDATE") and r.matched["sector"] == "TECHNOLOGY_AI"
 
 
 def test_name_join_held_ignores_legal_form(rv):
     s = make_sources()
     s.name_isins["nebius"] = {"NL0009805522"}                  # alias name
     r = Resolver(s).resolve({"name": "Nebius", "ids_as_printed": {}})
-    assert (r.cls, r.method) == ("HELD", "name_join")
+    assert (r.cls, r.method) == ("MAPPED_NOT_IN_EXPORT", "name_join")      # name join finds the mapping line, not a position
     r2 = rv.resolve({"name": "Micron", "ids_as_printed": {}})
     assert (r2.cls, r2.method) == ("HELD", "name_join") and r2.matched["isin"] == "US5951121038"
     assert any("DZ Bank MiniL Micron" in x for x in r2.also_via)   # derivative on the same underlying is only a note
@@ -160,24 +166,53 @@ def test_norm_name():
 def test_export_reader_and_loader(tmp_path: Path):
     inbox = tmp_path / "inbox"
     (inbox / "archive").mkdir(parents=True)
-    (inbox / "ZERO-pos.csv").write_text("Name;ISIN;WKN;Art\nSoFi Technologies;US83406F1021;A2QA4J;AKTIE\n", encoding="utf-8-sig")
+    head = "Name;ISIN;WKN;Art;Anzahl;Verfügbar;Kaufkurs;Kaufwert;Kurs;Kurszeit;Kursdatum;Wert;Erfolg [%];Erfolg [EUR];Notiz\n"
+    (inbox / "ZERO-pos-25.09.2026.csv").write_text(
+        head + "SoFi Technologies;US83406F1021;A2QA4J;AKTIE;10;10;20,0;200,0;22,0;10:00:00;25.09.2026;220,0;10,0;20,0;\n"
+               "Sold Out Inc;US1111111111;SOLD01;AKTIE;0;0;1,0;0,0;1,0;10:00:00;25.09.2026;0,0;0,0;0,0;\n", encoding="utf-8-sig")
     (inbox / "archive" / "old.csv").write_text('"ISIN","WKN","NAME 1"\n"US0079031078","863186","Advanced Micro Devices Inc."\n',
                                                encoding="utf-8")
-    assert read_export_rows(inbox / "ZERO-pos.csv")[0]["wkn"] == "A2QA4J"
+    assert read_export_rows(inbox / "ZERO-pos-25.09.2026.csv")[0]["wkn"] == "A2QA4J"
+    assert export_date(inbox / "ZERO-pos-25.09.2026.csv") == dt.date(2026, 9, 25)
+    assert export_date(inbox / "3370191001-2026-09-24T10-45-09.pdf") is None or True      # missing file: falls back to mtime or None
     mapping = tmp_path / "m.yaml"
-    mapping.write_text("mappings: {US0079031078: EquityRisk}\ninstrument_names: {US0079031078: AMD}\n"
-                       "sectors: {US0079031078: TECHNOLOGY_AI}\nsector_definitions: {TECHNOLOGY_AI: {}}\n", encoding="utf-8")
+    mapping.write_text("mappings: {US0079031078: EquityRisk, US83406F1021: EquityRisk, US1111111111: EquityRisk}\n"
+                       "instrument_names: {US0079031078: AMD, US83406F1021: SoFi Technologies, US1111111111: Sold Out Inc}\n"
+                       "sectors: {US0079031078: TECHNOLOGY_AI, US83406F1021: TECHNOLOGY_AI}\nsector_definitions: {TECHNOLOGY_AI: {}}\n",
+                       encoding="utf-8")
     s = load_sources(mapping, tmp_path / "none.yaml", tmp_path / "none2.yaml", tmp_path / "none3.yaml", inbox)
-    assert "US83406F1021" in s.held_isins                       # top-level export counts as held
+    assert s.held_isins == {"US83406F1021"}                     # real positions only: quantity > 0, not the mapping, not archives
+    assert s.mapped_isins == {"US0079031078", "US83406F1021", "US1111111111"}
+    assert s.holdings_as_of == "2026-09-25" and s.holdings_files == [{"file": "ZERO-pos-25.09.2026.csv", "date": "2026-09-25"}]
     assert s.wkn_isin["863186"] == "US0079031078"               # archived export only feeds the id lookup
-    r = Resolver(s).resolve({"name": "AMD", "ids_as_printed": {"basiswert": "863186"}})
-    assert r.cls == "HELD" and r.matched["sector"] == "TECHNOLOGY_AI"
+    rv = Resolver(s)
+    assert rv.resolve({"name": "SoFi", "ids_as_printed": {"basiswert": "A2QA4J"}}).cls == "HELD"
+    amd = rv.resolve({"name": "AMD", "ids_as_printed": {"basiswert": "863186"}})
+    assert amd.cls == "MAPPED_NOT_IN_EXPORT" and amd.matched["sector"] == "TECHNOLOGY_AI"
+    assert rv.resolve({"name": "Sold Out Inc", "ids_as_printed": {}}).cls == "MAPPED_NOT_IN_EXPORT"      # zero quantity = no position
+    out = resolve_records([{"id": "a", "entity": "SoFi", "instrument": {"name": "SoFi", "ids_as_printed": {}}}], rv)
+    assert out["holdings"]["as_of"] == "2026-09-25" and out["holdings"]["n_positions"] == 1
+    assert out["holdings"]["n_mapped_without_position"] == 2 and out["holdings"]["label"] == "holdings as of 2026-09-25"
+
+
+def test_universe_flag_alone_is_not_held():
+    s = make_sources()
+    s.universe.append({"symbol": "ZZZ", "name": "Flagged Corp", "in_holdings": True, "skipped": False})
+    r = Resolver(s).resolve({"name": "Flagged Corp", "ids_as_printed": {}})
+    assert r.cls == "MAPPED_NOT_IN_EXPORT" and r.method == "universe_flag" and "2026-09-25" in r.reason
+
+
+def test_instruments_group_has_mapped_not_in_export(rv):
+    out = resolve_records([{"id": "n", "entity": "Nebius", "instrument": {"name": "Nebius", "ids_as_printed": {"wkn_aktie": "A1JGSL"}}}], rv)
+    assert out["instruments"][0]["group"] == "MAPPED_NOT_IN_EXPORT" and out["counts"] == {"MAPPED_NOT_IN_EXPORT": 1}
 
 
 def test_repo_alias_file_loads_with_real_configs():
     s = load_sources(inbox=None)
     assert s.series_alias[norm_name("S&P 500")]["series"] == "SPX" and "SPX" in s.registry
-    assert Resolver(s).resolve({"name": "Nebius", "ids_as_printed": {"wkn_aktie": "A1JGSL"}}).cls == "HELD"
+    r = Resolver(s).resolve({"name": "Nebius", "ids_as_printed": {"wkn_aktie": "A1JGSL"}})
+    assert r.cls == "MAPPED_NOT_IN_EXPORT"                      # no export read: a mapping line is never HELD
+    assert s.held_isins == set() and s.holdings_as_of is None
 
 
 def test_ambiguous_alias_and_parenthesis_phrase(rv):

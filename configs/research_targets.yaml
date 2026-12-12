@@ -59,6 +59,7 @@ sources:                      # locator.path substring -> title shown on the das
 # Resolver class (ipos/research/resolve.py) -> targets. {id} comes from the resolver (series or stock id).
 class_targets:
   HELD:      [{kind: stock, polarity: 1}]
+  MAPPED_NOT_IN_EXPORT: [{kind: stock, polarity: 1}]     # in portfolio_mapping.yaml, no position in the latest export: not held
   CANDIDATE: [{kind: stock, polarity: 1}]
   UNIVERSE:  [{kind: stock, polarity: 1}]
   SECTOR:    [{kind: cluster, polarity: 1}]            # id = cluster key of portfolio_mapping.yaml
