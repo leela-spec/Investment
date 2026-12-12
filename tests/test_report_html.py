@@ -86,6 +86,8 @@ def test_html_every_heading_and_column_is_explained(populated_db, as_of):
         "Event", "Category", "Indicator", "Read", "Your weight", "Suggested tilt",
         "vs 1m", "52w score", "26w path", "26w",
         "Item ID", "Class", "Topic / Instrument", "Action / Invalidation Trigger", "Status", "Rationale", "Evidence",
+        "Note (score 0-100, favorable)", "Said on", "Expires", "Levels (basis)", "Quote",
+        "Name", "Notes", "Consensus", "Newest note", "Active notes", "Sources", "Strongest note", "Expired hidden",
     }
 
     def _text(fragment: str) -> str:

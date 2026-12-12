@@ -87,9 +87,9 @@ _Macro Confidence: **{{ "%.1f"|format(md.macro_confidence) }}%** (Gate: **{{ md.
 ## Action Matrix (Monday Execution & Stop Policies)
 _Capital: €{{ "%.0f"|format(action_matrix.summary.total_value_eur) }} · Regime: {{ action_matrix.summary.regime_label }} (scaler {{ action_matrix.summary.risk_scaler }}) · Risk Budget: {{ "%.1f"|format(action_matrix.summary.risk_budget) }}% · Target Cash/Defensive: {{ "%.1f"|format(action_matrix.summary.target_cash_weight_pct) }}% (€{{ "%.0f"|format(action_matrix.summary.target_cash_value_eur) }}){% if action_matrix.summary.gated_adds_count > 0 %} · Gated Additions: {{ action_matrix.summary.gated_adds_count }}{% endif %}_
 
-| Instrument | Holding / Asset | Sector | Current (€ / %) | Target % | Delta (€) | Action | Stop Policy | Notes |
-|---|---|---|---|---|---|---|---|---|
-{% for it in action_matrix['items'] %}| `{{ it.instrument }}` | **{{ it.name }}** | {{ it.sector_name }} | €{{ "%.0f"|format(it.current_value_eur) }} ({{ "%.1f"|format(it.current_weight_pct) }}%) | {{ "%.1f"|format(it.target_weight_pct) }}% | {{ "%+.0f"|format(it.delta_value_eur) }} | **{{ it.action }}**{% if it.action_units != 0 %} ({{ "%+d"|format(it.action_units) }}){% endif %} | {{ it.trailing_stop }} | {{ it.notes }} |
+| Instrument | Holding / Asset | Sector | Current (€ / %) | Target % | Delta (€) | Action | Stop Policy | Research | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+{% for it in action_matrix['items'] %}{% set rsi = (research.by_instrument.get(it.instrument) if research and research.status == "loaded" else none) %}| `{{ it.instrument }}` | **{{ it.name }}** | {{ it.sector_name }} | €{{ "%.0f"|format(it.current_value_eur) }} ({{ "%.1f"|format(it.current_weight_pct) }}%) | {{ "%.1f"|format(it.target_weight_pct) }}% | {{ "%+.0f"|format(it.delta_value_eur) }} | **{{ it.action }}**{% if it.action_units != 0 %} ({{ "%+d"|format(it.action_units) }}){% endif %} | {{ it.trailing_stop }} | {% if rsi %}{{ rsi.n_active }} note{{ "s" if rsi.n_active != 1 }}{% if rsi.mean is not none %} · {{ rsi.mean }}{% endif %}{% if rsi.newest_link %} · [{{ rsi.newest_said_on }}]({{ rsi.newest_link }}){% endif %}{% else %}—{% endif %} | {{ it.notes }} |
 {% endfor %}
 {% if action_matrix.risk_diagnostics and action_matrix.risk_diagnostics.asset_diagnostics %}
 
@@ -137,6 +137,51 @@ _Additions restricted by macro policy to preserve capital in caution regimes._
 |---|---|---|---|---|---|---|
 {% for g in staged_orders.gated_holdings %}| `{{ g.broker }}` | `{{ g.instrument }}` | **{{ g.name }}** | {{ g.sector_name }} | €{{ "%.0f"|format(g.current_value_eur) }} | €{{ "%+.0f"|format(g.delta_value_eur) }} ({{ "%+.1f"|format(g.delta_weight_pct) }}%) | {{ g.notes }} |
 {% endfor %}
+{% endif %}
+{% endif %}
+
+{% macro rs_note(n) -%}
+{{ n.arrow }} {{ n.score if n.score is not none else "n/a" }} · {{ n.claim_by or "" }} · said {{ n.said_on or "—" }} · expires {{ n.expires or "—" }}{% if n.levels_text %} · levels: {{ n.levels_text }}{% endif %} · “{{ n.quote }}”{% if n.link %} ([{{ n.page or "source" }}]({{ n.link }})){% endif %}
+{%- endmacro %}
+## Research notes
+_Display only: nothing here moves a weight or an order._
+{% if not research %}
+
+**No research loaded:** this snapshot carries no research block. Re-render with `python -m ipos.export.research_block --as-of {{ as_of }}`.
+{% elif research.status != "loaded" %}
+
+**No research loaded:** {{ research.reason }}
+{% else %}
+{{ research.counts.active }} active notes from {{ research.counts.n_documents }} source documents · held {{ research.counts.held_active }} · candidates {{ research.counts.candidate_active }} · Machine A modules {{ research.counts.module_active }} · other targets {{ research.counts.other_active }} (see the dashboard). Hidden: {{ research.counts.expired }} expired, {{ research.counts.undated }} without a date.
+{% if research.stale_note %}
+
+> ⚠️ {{ research.stale_note }}
+{% endif %}
+
+### Held instruments
+{% if research.held %}{% for h in research.held %}- **{{ h.name }}**{% if h.ticker %} `{{ h.ticker }}`{% endif %} · {{ h.n_active }} active note{{ "s" if h.n_active != 1 }} · consensus {{ h.consensus.mean if h.consensus.mean is not none else "n/a" }} ({{ h.consensus.label }}){% if h.n_expired %} · {{ h.n_expired }} expired hidden{% endif +%}
+{% for n in h.notes %}  - {{ rs_note(n) }}
+{% endfor %}{% if h.n_more %}  - +{{ h.n_more }} more active note{{ "s" if h.n_more != 1 }} in `research_markers.json`
+{% endif %}{% endfor %}{% else %}_No active research note on a held instrument._
+{% endif %}
+
+### Research candidates
+_Not held; nothing changes in Machine B until you add a name._
+
+{% if research.candidates %}{% for d in research.candidates %}
+**{{ d.source_title }}** · said {{ d.said_on }}{% if d.n_expired %} · {{ d.n_expired }} expired hidden{% endif +%}
+
+{% for c in d.names %}- **{{ c.name }}** · {{ c.n_active }} note{{ "s" if c.n_active != 1 }} · consensus {{ c.consensus.mean if c.consensus.mean is not none else "n/a" }} ({{ c.consensus.label }})
+{% for n in c.notes %}  - {{ rs_note(n) }}
+{% endfor %}{% if c.n_more %}  - +{{ c.n_more }} more active note{{ "s" if c.n_more != 1 }} in `research_markers.json`
+{% endif %}{% endfor %}{% endfor %}{% else %}_No active research note on a name you do not hold._
+{% endif %}
+
+### Machine A modules
+{% if research.modules %}| Module | Active notes | Sources | Consensus | Strongest note | Expired hidden |
+|---|---|---|---|---|---|
+{% for m in research.modules %}| {{ m.module }} | {{ m.n_active }} | {{ m.consensus.n_sources }} | {{ m.consensus.mean if m.consensus.mean is not none else "n/a" }} ({{ m.consensus.label }}) | {% if m.strongest %}{{ m.strongest.arrow }} {{ m.strongest.score }} “{{ m.strongest.quote_short }}”{% if m.strongest.link %} ([{{ m.strongest.page or "source" }}]({{ m.strongest.link }})){% endif %}{% else %}—{% endif %} | {{ m.n_expired }} |
+{% endfor %}{% else %}_No active research note on a Machine A module._
 {% endif %}
 {% endif %}
 
@@ -231,6 +276,7 @@ def render_report(snapshot: dict) -> str:
         action_matrix=snapshot.get("action_matrix"),
         staged_orders=snapshot.get("staged_orders"),
         action_watch_register=snapshot.get("action_watch_register"),
+        research=snapshot.get("research"),
         top_movers=snapshot["top_movers"],
         contradictions=snapshot["contradictions"],
         events=snapshot.get("events", []),

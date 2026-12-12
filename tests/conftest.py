@@ -60,6 +60,14 @@ def _no_operator_portfolio(monkeypatch, tmp_path):
     monkeypatch.setattr(portfolio_mod, "MAPPING_PATH", tmp_path / "_no_mapping.yaml")
 
 
+@pytest.fixture(autouse=True)
+def _no_operator_research(monkeypatch):
+    """Same spirit as ``_no_operator_portfolio``: no test reads the operator's
+    private Machine C research markers. Tests of the research block pass an
+    explicit ``markers_path``."""
+    monkeypatch.setattr("ipos.export.research_block.MARKERS_PATH", None)
+
+
 #: Every module that resolves an output path from its own ``EXPORTS_DIR`` binding.
 #: ``from ... import EXPORTS_DIR`` rebinds the name per module, so patching only
 #: ``ipos.export.snapshot`` does nothing for the others.

@@ -385,6 +385,14 @@ def run_weekly(
         # record which playbook modules the week surfaces (C5 auditability)
         from ipos.ai.playbook import surfaced_playbook_refs
         snap["playbook_selection"] = surfaced_playbook_refs(snap, reg)
+        # Machine C research notes (display only; a failure never breaks the report)
+        try:
+            from ipos.export.research_block import build_research_block
+            research = build_research_block(aod)
+            if research is not None:
+                snap["research"] = research
+        except Exception as exc:
+            log.warning("research block skipped: %s", exc)
         narration = None
         try:  # AI is the last mile — a provider failure never breaks the report
             narration = narrate(snap, reg, ai_cfg, as_of=aod)

@@ -212,6 +212,12 @@ th { color: var(--muted); font-weight: 600; }
 .card.high { border-color:#b2182b; } .card.med { border-color:#e08214; } .card.low { border-color:#999; }
 .card .sev { font-size:11px; text-transform:uppercase; color:var(--muted); }
 .pill { display:inline-block; padding:2px 8px; border-radius: 10px; font-size:12px; font-weight:600; }
+.rs { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; font-weight:600; white-space:nowrap; }
+.rs-fav { background:rgba(46,160,67,.18); color:#2a8a3e; } .rs-unfav { background:rgba(207,34,46,.16); color:#c0392b; }
+.rs-mid, .rs-na { background:rgba(128,128,128,.18); color:var(--muted); }
+tr.rs-head td { background:var(--card); border-top:2px solid var(--line); }
+.rs-q { font-size:12px; color:var(--muted); }
+details.rs-more summary { cursor:pointer; font-size:12px; color:var(--muted); }
 .hm { overflow-x:auto; } .hm table { width:auto; } .hm td { padding:0; }
 .hm .cell { width:16px; height:16px; transition: outline .05s; } .hm .rowlab { padding:2px 6px; font-size:12px; white-space:nowrap; }
 .hm .cell:hover { outline: 2px solid var(--fg); outline-offset: -1px; position: relative; z-index: 2; }
@@ -515,6 +521,7 @@ _TEMPLATE = """<!doctype html>
       <th class="num">Delta (€)</th>
       <th style="text-align:center;">Action</th>
       <th>Stop Policy</th>
+      <th>{{ concept_tt("research_notes", "Research")|safe }}</th>
       <th>Execution Guidance</th>
     </tr>
   </thead>
@@ -542,6 +549,8 @@ _TEMPLATE = """<!doctype html>
         {% endif %}
       </td>
       <td><code>{{ it.trailing_stop }}</code></td>
+      {% set rsi = (s.research.by_instrument.get(it.instrument) if s.research and s.research.status == "loaded" else none) %}
+      <td class="sub">{% if rsi %}{{ rsi.n_active }} note{{ "s" if rsi.n_active != 1 }}{% if rsi.mean is not none %} · {{ rsi.mean }}{% endif %}{% if rsi.newest_link %} · <a href="{{ rsi.newest_link|e }}">{{ rsi.newest_said_on }}</a>{% endif %}{% else %}—{% endif %}</td>
       <td class="sub">{{ it.notes }}</td>
     </tr>
     {% endfor %}
@@ -741,6 +750,60 @@ _TEMPLATE = """<!doctype html>
   </tbody>
 </table>
 {% endif %}
+{% endif %}
+
+
+{% macro rs_note_cells(n) -%}
+<td><span class="rs rs-{{ n.score_class }}">{{ n.arrow }} {{ n.score if n.score is not none else "n/a" }}</span> <span class="sub">{{ n.claim_by or "" }}</span></td>
+<td style="white-space:nowrap">{{ n.said_on or "—" }}</td><td style="white-space:nowrap">{{ n.expires or "—" }}</td>
+<td class="sub">{{ n.levels_text or "—" }}</td>
+<td class="rs-q">&ldquo;{{ n.quote }}&rdquo;{% if n.link %} <a href="{{ n.link|e }}">{{ n.page or "source" }}</a>{% endif %}</td>
+{%- endmacro %}
+{% set rs = s.research %}
+<h2>{{ concept_tt("research_notes", "Research notes")|safe }} <span class="sub">(display only: nothing here moves a weight or an order)</span></h2>
+{% if not rs %}
+<div class="banner warn">No research loaded: this snapshot carries no research block. Re-render with <code>python -m ipos.export.research_block --as-of {{ as_of }}</code>.</div>
+{% elif rs.status != "loaded" %}
+<div class="banner warn">No research loaded: {{ rs.reason }}</div>
+{% else %}
+<div class="sub">{{ rs.counts.active }} active notes from {{ rs.counts.n_documents }} source documents · held {{ rs.counts.held_active }} · candidates {{ rs.counts.candidate_active }} · Machine A modules {{ rs.counts.module_active }} · other targets {{ rs.counts.other_active }} (see the dashboard). Hidden: {{ rs.counts.expired }} expired, {{ rs.counts.undated }} without a date.</div>
+{% if rs.stale_note %}<div class="banner warn">{{ rs.stale_note }}</div>{% endif %}
+
+<h3 class="sub" style="margin:16px 0 4px">Held instruments</h3>
+{% if rs.held %}
+<table><thead><tr><th>Note (score 0-100, favorable)</th><th>Said on</th><th>Expires</th><th>Levels (basis)</th><th>Quote</th></tr></thead>
+{% for h in rs.held %}<tbody>
+<tr class="rs-head"><td colspan="5"><strong>{{ h.name }}</strong>{% if h.ticker %} <code>{{ h.ticker }}</code>{% endif %} · {{ h.n_active }} active note{{ "s" if h.n_active != 1 }} · consensus {{ h.consensus.mean if h.consensus.mean is not none else "n/a" }} ({{ h.consensus.label }}){% if h.n_expired %} · <span class="sub">{{ h.n_expired }} expired hidden</span>{% endif %}</td></tr>
+{% for n in h.notes %}<tr>{{ rs_note_cells(n) }}</tr>
+{% endfor %}{% if h.n_more %}<tr><td colspan="5" class="sub">+{{ h.n_more }} more active note{{ "s" if h.n_more != 1 }} for {{ h.name }} in <code>research_markers.json</code></td></tr>{% endif %}
+</tbody>
+{% endfor %}</table>
+{% else %}<div class="sub">No active research note on a held instrument.</div>{% endif %}
+
+<h3 class="sub" style="margin:16px 0 4px">Research candidates <span style="font-weight:400">(not held; nothing changes in Machine B until you add a name)</span></h3>
+{% if rs.candidates %}
+{% for d in rs.candidates %}
+<div class="sub" style="margin:8px 0 2px"><strong>{{ d.source_title }}</strong> · said {{ d.said_on }}{% if d.n_expired %} · {{ d.n_expired }} expired hidden{% endif %}</div>
+<table><thead><tr><th>Name</th><th>Notes</th><th>Consensus</th><th>Newest note</th></tr></thead><tbody>
+{% for c in d.names %}<tr><td><strong>{{ c.name }}</strong></td><td class="num">{{ c.n_active }}</td>
+<td>{{ c.consensus.mean if c.consensus.mean is not none else "n/a" }} <span class="sub">({{ c.consensus.label }})</span></td>
+<td class="rs-q"><span class="rs rs-{{ c.newest.score_class }}">{{ c.newest.arrow }} {{ c.newest.score }}</span> {{ c.newest.said_on }}, expires {{ c.newest.expires or "—" }}{% if c.newest.levels_text %} · <span class="sub">{{ c.newest.levels_text }}</span>{% endif %} &ldquo;{{ c.newest.quote }}&rdquo;{% if c.newest.link %} <a href="{{ c.newest.link|e }}">{{ c.newest.page or "source" }}</a>{% endif %}
+{% if c.n_active > 1 %}<details class="rs-more"><summary>all {{ c.notes|length }}{% if c.n_more %} of {{ c.n_active }}{% endif %} notes</summary>
+{% for n in c.notes %}<div><span class="rs rs-{{ n.score_class }}">{{ n.arrow }} {{ n.score }}</span> {{ n.said_on }}, expires {{ n.expires or "—" }} &ldquo;{{ n.quote }}&rdquo;{% if n.link %} <a href="{{ n.link|e }}">{{ n.page or "source" }}</a>{% endif %}</div>
+{% endfor %}</details>{% endif %}</td></tr>
+{% endfor %}</tbody></table>
+{% endfor %}
+{% else %}<div class="sub">No active research note on a name you do not hold.</div>{% endif %}
+
+<h3 class="sub" style="margin:16px 0 4px">Machine A modules</h3>
+{% if rs.modules %}
+<table><thead><tr><th>Module</th><th class="num">Active notes</th><th class="num">Sources</th><th>Consensus</th><th>Strongest note</th><th class="num">Expired hidden</th></tr></thead><tbody>
+{% for m in rs.modules %}<tr><td>{{ module_tt(m.module)|safe }}</td><td class="num">{{ m.n_active }}</td><td class="num">{{ m.consensus.n_sources }}</td>
+<td>{{ m.consensus.mean if m.consensus.mean is not none else "n/a" }} <span class="sub">({{ m.consensus.label }})</span></td>
+<td class="rs-q">{% if m.strongest %}<span class="rs rs-{{ m.strongest.score_class }}">{{ m.strongest.arrow }} {{ m.strongest.score }}</span> &ldquo;{{ m.strongest.quote_short }}&rdquo;{% if m.strongest.link %} <a href="{{ m.strongest.link|e }}">{{ m.strongest.page or "source" }}</a>{% endif %}{% else %}—{% endif %}</td>
+<td class="num">{{ m.n_expired }}</td></tr>
+{% endfor %}</tbody></table>
+{% else %}<div class="sub">No active research note on a Machine A module.</div>{% endif %}
 {% endif %}
 
 

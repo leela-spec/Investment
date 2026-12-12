@@ -74,3 +74,18 @@ Guard to land with 3: stop `ingest.py:295` turning a stock ACTION into a sector 
 - **D1 Level alerts:** IPOS creates the line itself, labelled 'research' (not a draw-list). Consequence: LINES gets a second source; edit `line-source.md` R-LINES-02 scope and the 'TickView is the drawing tool only' ruling (chart-alerts handover HC-02) first.
 - **D2 Which prices:** record the stock's levels and the author's certificate setup (cap, entry, WKN, evaluation date). Consequence: `vehicle` field; the certificate is never an IPOS ticket or instruction.
 - **D3 Effect:** research may move Machine B weights. Consequence: needs an instrument-level rule with caps and expiry (owner decision 1) before any weight moves; display ships first (build 3).
+
+## 7. Status update 2026-12-12: research on the report and the Machine B holdings view
+
+Build 3 display half and build 4 (candidates panel) now run from the verified markers. **Display only: no weight, target, ticket or order reads a research note** (D3 stays open for the weight effect: it still needs the instrument-level rule with caps and expiry).
+
+| Destination | Status | What the operator sees | Evidence (2026-12-12, snapshot 2026-12-11) |
+|---|---|---|---|
+| Weekly report, held instruments | **WORKS now** | Section "Research notes" in `data/exports/latest.html` and `report.md`: per holding the active notes (direction, score 0-100, claim_by, said_on, expiry, levels with basis, quote, page link), consensus and expired count | NVIDIA 8 notes, Nebius 7, Lumentum 1 (16 active, 4 expired hidden); checked in the built-in browser; html/md parity test |
+| Weekly report, research candidates | **WORKS now** | Panel "Research candidates" grouped by source document: Rheinmetall 6, AppLovin 5, Siemens Energy 5, Tesla 5, adesso 5, Amazon 3, CrowdStrike, HPE, Microsoft 1 each (32 active, 1 expired hidden) | same page; panel says nothing changes in Machine B until the owner adds a name |
+| Weekly report, Machine A modules | **WORKS now** | Per module: active notes, sources, consensus, strongest note, expired count (7 modules, 66 active notes) | same page |
+| Action Matrix row | **WORKS now** | New "Research" cell per holding: note count, consensus, link to the newest note (NVIDIA: 8 notes, 62.5) | `report.md` Action Matrix row for `US67066G1040` |
+| Machine B holdings view | **WORKS now** | `data/exports/verify_b/machine_b_holdings_research.html`: every action-matrix holding with action, current and target unchanged plus a research cell; holdings with notes first; Nebius and Lumentum listed separately because the stored snapshot has no action-matrix row for them | page opened in the built-in browser |
+| Machine B decision weights | **MISSING by rule** | unchanged | tests assert target %, action and order of values are untouched |
+
+Code: `ipos/export/research_block.py` (reads `research_markers.json` and each marker folder's `highlights.json` for levels; `python -m ipos.export.research_block --as-of YYYY-MM-DD` re-renders snapshot, md and html without the weekly pipeline), templates in `ipos/report/html.py` and `ipos/export/report.py`, page generator `ipos/portfolio/research_view.py`, tests `tests/test_research_block.py`. The weekly run attaches the block in `ipos/run.py`. Known limit: marker files for a later date than the report mark a stale-note banner; consensus numbers are taken from the markers file, not recomputed.
