@@ -8,7 +8,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -18,12 +18,51 @@ CONTRACT = RUNS / "CONTRACT.md"
 CAL = ROOT / "configs" / "calendar.yaml"
 REGISTRY = ROOT / "configs" / "registry.yaml"
 PRIV_AGG = ROOT / "data" / "private" / "machine-c" / "orchestration" / "machine-c-runs" / "runs-out"
-DEFAULT_RECORDS = [RUNS / "runs-out" / "R1", RUNS / "runs-out" / "R2", PRIV_AGG / "R3"]
+RECORDS_ROOT = ROOT / "data" / "private" / "machine-c" / "records"
+CANONICAL_FILE = RECORDS_ROOT / "CANONICAL.json"
+# default folders: R1, R2 (repo), R3 (private) and every private records folder; CANONICAL.json then drops the superseded ones
+DEFAULT_RECORDS = [RUNS / "runs-out" / "R1", RUNS / "runs-out" / "R2", PRIV_AGG / "R3"] + (
+    sorted(d for d in RECORDS_ROOT.iterdir() if (d / "highlights.json").is_file() and (d / "landing.json").is_file())
+    if RECORDS_ROOT.is_dir() else [])
+# a source path inside a test-fixture directory is test data, not research: named on the page and left out of every count
+FIXTURE_RE = re.compile(r"(^|[\/])(fixture-acceptance|fixtures?|test-fixtures?|tests?)([\/]|$)", re.I)
 
 
 def _die(msg):
     sys.stderr.write("aggregate.py: ERROR: " + msg + "\n")
     sys.exit(2)
+
+
+def select_folders(folders, canon_path, include_fixtures):
+    """Drop test-fixture folders and folders that CANONICAL.json lists as superseded (when their canonical folder is loaded too).
+    Returns (kept folders, history); history names every folder that is not counted and why."""
+    meta = {}
+    for f in folders:
+        rows = json.loads((f / "highlights.json").read_text(encoding="utf-8"))
+        locs = [(r.get("locator") or {}) for r in rows if isinstance(r, dict)]
+        meta[f.name] = {"n": len(rows), "paths": sorted({str(l.get("path")) for l in locs if l.get("path")}),
+                        "keys": {str(l.get("sha256") or l.get("path") or "unknown") for l in locs}}
+    try:
+        canon = json.loads(canon_path.read_text(encoding="utf-8")).get("documents", {})
+    except (OSError, ValueError):
+        canon = {}
+    names = {f.name for f in folders}
+    history = {"canonical_file": (canon_path.relative_to(ROOT).as_posix() if canon_path.is_relative_to(ROOT) else str(canon_path)),
+               "canonical_file_found": canon_path.is_file(), "superseded": [], "fixtures": []}
+    kept = []
+    for f in folders:
+        m = meta[f.name]
+        if not include_fixtures and m["paths"] and all(FIXTURE_RE.search(x) for x in m["paths"]):
+            history["fixtures"].append({"folder": f.name, "n_records": m["n"], "paths": m["paths"]})
+            continue
+        by = next((e["canonical"] for k in sorted(m["keys"]) for e in [canon.get(k) or {}]
+                   if f.name in (e.get("superseded") or []) and e.get("canonical") in names and e.get("canonical") != f.name), None)
+        if by:
+            history["superseded"].append({"folder": f.name, "n_records": m["n"], "superseded_by": by,
+                                          "title": next((canon[k].get("title") for k in m["keys"] if k in canon), None)})
+            continue
+        kept.append(f)
+    return kept, history
 
 
 def _args():
@@ -33,6 +72,9 @@ def _args():
     ap.add_argument("--snapshot", metavar="PATH", help="snapshot.json (default: newest data/exports/snapshots/*/snapshot.json)")
     ap.add_argument("--today", metavar="YYYY-MM-DD", help="date used for expiry and event classification (default: today)")
     ap.add_argument("--out", metavar="DIR", default=str(PRIV_AGG / "AGG"), help="output folder for aggregate.json")
+    ap.add_argument("--canonical", metavar="PATH", default=str(CANONICAL_FILE),
+                    help="CANONICAL.json: one canonical records folder per source document; the superseded folders it names are not counted")
+    ap.add_argument("--include-fixtures", action="store_true", help="count folders whose sources sit in a test-fixture directory (default: excluded and named)")
     a = ap.parse_args()
     folders = [Path(x).resolve() for x in a.records] if a.records else DEFAULT_RECORDS
     for f in folders:
@@ -52,14 +94,18 @@ def _args():
         today = date.fromisoformat(a.today) if a.today else date.today()
     except ValueError:
         _die(f"--today must be YYYY-MM-DD, got {a.today}")
-    return folders, snap_p, today, Path(a.out).resolve()
+    folders, history = select_folders(folders, Path(a.canonical), a.include_fixtures)
+    if not folders:
+        _die("no records folder left after excluding superseded and fixture folders")
+    return folders, snap_p, today, Path(a.out).resolve(), history
 
 
-FOLDERS, SNAP, TODAY, OUTDIR = _args()
+FOLDERS, SNAP, TODAY, OUTDIR, HISTORY = _args()
 ROUTES = [f.name for f in FOLDERS]
 if len(set(ROUTES)) != len(ROUTES):
     _die("records folder names must be unique (folder name is the route key): " + ", ".join(ROUTES))
 SOURCE_LABEL_KNOWN = {
+    "2026-11-29-markt-bericht-agent": {"title": "Chartzeit Markt-Bericht 2026-11-29", "author": "Martin Goersch", "kind": "PDF report"},
     "2026-11-29-markt-bericht": {"title": "Chartzeit Markt-Bericht 2026-11-29 (first pass)", "author": "Martin Goersch", "kind": "PDF report"},
     "2026-11-29-markt-bericht-v2": {"title": "Chartzeit Markt-Bericht 2026-11-29 (full dissection)", "author": "Martin Goersch", "kind": "PDF report"},
     "R1": {"title": "The Elephant In The Room", "author": "Michael Howell", "kind": "article"},
@@ -978,7 +1024,7 @@ flow = {
 
 # ---------------------------------------------------------------- views: instruments (one row per instrument)
 INSTR_TYPES = {"single_name_idea", "fx_commodity", "chart_levels", "position_setup", "analyst_rating", "corporate_event"}
-GROUP_ORDER = ["HELD", "CANDIDATE", "UNIVERSE", "INDEX_COMMODITY_FX", "UNRESOLVED", "NOT RESOLVED YET"]
+GROUP_ORDER = ["HELD", "MAPPED_NOT_IN_EXPORT", "CANDIDATE", "UNIVERSE", "INDEX_COMMODITY_FX", "UNRESOLVED", "NOT RESOLVED YET"]
 
 
 def norm_group(g):
@@ -1108,7 +1154,9 @@ out = {
     "meta": {"today": TODAY.isoformat(), "snapshot_as_of": SNAP_ASOF, "snapshot_age_days": (TODAY - date.fromisoformat(SNAP_ASOF)).days,
              "contract": "orchestration/machine-c-runs/CONTRACT.md", "snapshot": SNAP.relative_to(ROOT).as_posix() if SNAP.is_relative_to(ROOT) else str(SNAP),
              "calendar": "configs/calendar.yaml", "generator": "runs-out/AGG/aggregate.py", "label_slots": sorted(LABEL_SLOTS),
-             "contract_format_version": CONTRACT_VERSION},
+             "contract_format_version": CONTRACT_VERSION,
+             "built_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "folders": ROUTES},
+    "history": HISTORY,
     "routes": {r: {**SOURCE_LABEL[r], "n_records": counts["records_by_route"][r], "n_landings": counts["landings_by_route"][r]} for r in ROUTES},
     "counts": counts,
     "validation": {"errors": errors, "warnings": warnings, "n_errors": len(errors), "n_warnings": len(warnings)},

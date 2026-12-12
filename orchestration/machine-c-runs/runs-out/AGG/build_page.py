@@ -2,6 +2,7 @@
 Every number printed on the page is read from aggregate.json and shown with its source key."""
 import argparse
 import json
+import os
 import sys
 from html import escape
 from pathlib import Path
@@ -11,6 +12,9 @@ ROOT = HERE.parents[3]
 _ap = argparse.ArgumentParser(description="Build research_flow.html and AGG.md from aggregate.json.")
 _ap.add_argument("--in", dest="inp", metavar="DIR", default=None, help="folder holding aggregate.json (default: private AGG folder)")
 _ap.add_argument("--out", metavar="DIR", default=None, help="output folder for research_flow.html and AGG.md (default: same as --in)")
+_ap.add_argument("--start-link", metavar="URL", default=None,
+                 help="link to the start page (default: relative path from the output folder to data/exports/index.html)")
+_ap.add_argument("--html-only", action="store_true", help="write research_flow.html only (no AGG.md), e.g. into a frozen version folder")
 _a = _ap.parse_args()
 _DEF = HERE.parents[3] / "data" / "private" / "machine-c" / "orchestration" / "machine-c-runs" / "runs-out" / "AGG"
 IN_DIR = Path(_a.inp).resolve() if _a.inp else _DEF
@@ -18,6 +22,8 @@ OUT_DIR = Path(_a.out).resolve() if _a.out else IN_DIR
 if not (IN_DIR / "aggregate.json").is_file():
     sys.exit(f"build_page.py: ERROR: {IN_DIR / 'aggregate.json'} not found; run aggregate.py first")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+START_PAGE = ROOT / "data" / "exports" / "index.html"
+START_LINK = _a.start_link or os.path.relpath(START_PAGE, OUT_DIR).replace("\\", "/")
 A = json.loads((IN_DIR / "aggregate.json").read_text(encoding="utf-8"))
 C = A["counts"]
 RI = {r["id"]: i for i, r in enumerate(A["records"])}
@@ -41,13 +47,14 @@ def kp(path):
 
 
 def key(path):
-    return f'<small class="k">[{escape(kp(path))}]</small>'
+    """Source key of a value. Not shown on the page (plain words only); the number itself carries it as a tooltip."""
+    return ""
 
 
 def n(*path, fmt="{}", plain=False):
     v = get(path)
     txt = escape(fmt.format(v))
-    return txt if plain else f"<b>{txt}</b>{key(path)}"
+    return txt if plain else f'<b title="source: {escape(kp(path))}">{txt}</b>'
 
 
 def rp(rid, *rest):
@@ -106,7 +113,14 @@ def header():
             '. Format versions: ' + ", ".join(f'v{escape(k)} {n("counts", "records_by_format_version", k)}' for k in C["records_by_format_version"]) +
             f'. Chart levels: {n("counts", "levels_total")} in {n("counts", "records_with_levels")} records, '
             f'{n("counts", "levels_certificate")} of them certificate prices (not stock prices).')
-    return (f'<h1>Research flow: where every piece of research lands</h1><p class="bl">{bl}</p>'
+    H = A["history"]
+    hist_items = "".join(f'<li>{escape(x["folder"])}: {x["n_records"]} records, replaced by {escape(x["superseded_by"])}</li>' for x in H["superseded"])
+    hist_items += "".join(f'<li>{escape(x["folder"])}: {x["n_records"]} records, test fixture ({escape("; ".join(x["paths"]))})</li>' for x in H["fixtures"])
+    hist = (f'<details class="hist"><summary>History: {len(H["superseded"])} superseded and {len(H["fixtures"])} test-fixture folders, not counted</summary>'
+            f'<ul class="dl">{hist_items}</ul><p class="sm">One canonical folder per source document, as listed in <span title="{escape(H["canonical_file"])}">the canonical list</span>; '
+            f'a source inside a test-fixture directory is test data and never counted.</p></details>') if (H["superseded"] or H["fixtures"]) else ""
+    nav = f'<p class="sm"><a href="{escape(START_LINK)}">&larr; Start page</a> · built {escape(A["meta"]["built_at"])} from {len(A["meta"]["folders"])} source folders</p>'
+    return (nav + f'<h1>Research flow: where every piece of research lands</h1><p class="bl">{bl}</p>{hist}'
             f'<p class="sub">{sub}</p><p class="sub">{sub2}</p>'
             '<p class="note">Information only. IPOS never places an order; the owner trades by hand. Code computes every number; the research text only says what the source said.</p>')
 
@@ -133,7 +147,7 @@ def flow_svg():
     routes = list(A["routes"].keys())
     sy = {r: 80 + i * (H - 160) / max(1, len(routes) - 1) for i, r in enumerate(routes)}
     SX0, SX1, TX0, TX1, GX0, GX1, OX0, OX1 = 10, 200, 390, 570, 790, 1020, 1110, 1250
-    o = [f'<svg class="flow" viewBox="0 0 {W} {H}" role="img" aria-label="Flow from 3 research sources to records, slots and owner" xmlns="http://www.w3.org/2000/svg">']
+    o = [f'<svg class="flow" viewBox="0 0 {W} {H}" role="img" aria-label="Flow from research sources to records, slots and owner" xmlns="http://www.w3.org/2000/svg">']
     # column titles
     for x, t in ((SX0, "Sources"), (TX0, "Records by highlight type"), (GX0, "Slots by machine"), (OX0, "Owner")):
         o.append(f'<text x="{x}" y="8" class="cap">{t}</text>')
@@ -189,8 +203,7 @@ def flow_svg():
             o.append(f'<path d="M{GX1},{gy+off} C{GX1+45},{gy+off} {OX0-45},{oy+off} {OX0},{oy+off}" class="edge st-{s}" stroke-width="{w:.1f}"><title>{g} to owner: {s}, {cnt} landings [{kp(("counts","landings_by_group_status",g,s))}]</title></path>')
     o.append("</svg>")
     legend = ('<p class="legend">' + badge("EXISTS: works today", "ok") + " " + badge("UNUSED: container exists, nothing reads it", "warn") + " " +
-              badge("BUILD: needs building (dashed)", "bad") + ' <span class="sm">Line width = number of landings. Grey = source to record. Slot labels E/U/B = counts of EXISTS/UNUSED/BUILD landings. Numbers: ' +
-              f'{escape("aggregate.json flow.source_type, flow.type_slot_status, counts.slot_status_counts, counts.landings_by_group_status")}; hover a line for its key. '
+              badge("BUILD: needs building (dashed)", "bad") + ' <span class="sm">Line width = number of landings. Grey = source to record. Slot labels E/U/B = counts of EXISTS/UNUSED/BUILD landings. Hover a line or a number for its source. ' +
               f'Types with no record are omitted (inflation: {n("counts","records_by_type","inflation")} records).</span></p>')
     return '<div class="scroll">' + "\n".join(o) + "</div>" + legend
 
@@ -389,6 +402,9 @@ def missing():
 
 
 # ------------------------------------------------------------------ instruments (one row per instrument)
+GROUP_LABEL = {"HELD": "Held positions", "MAPPED_NOT_IN_EXPORT": "In the mapping, not in the latest broker export",
+               "CANDIDATE": "Research candidates (not held)", "UNIVERSE": "Alert universe", "INDEX_COMMODITY_FX": "Index, commodity, FX, crypto",
+               "UNRESOLVED": "Not matched to any known instrument", "NOT RESOLVED YET": "Not resolved yet"}
 ROLES = ["support", "resistance", "target", "stop", "entry"]
 BASIS_TXT = {"underlying": "", "certificate": "certificate price", "VIX": "VIX points"}
 
@@ -413,9 +429,9 @@ def pdf_href(path, page):
 def instruments():
     V = A["views"]["instruments"]
     vp = ("views", "instruments")
-    resolved_note = (f'Grouped by <code>resolved.json</code> ({escape(", ".join(V["resolved_files"]))}{key(vp+("resolved_files",))}); rows from a folder without one show NOT RESOLVED YET.'
+    resolved_note = (f'Rows are grouped by the instrument matching of each source (<span title="{escape(", ".join(V["resolved_files"]))}">file</span>); a source that has not been matched shows "Not resolved yet".'
                      if V["resolved_files"] else
-                     'No <code>resolved.json</code> yet: nothing is resolved, so every row shows NOT RESOLVED YET. Held, candidate and index groups appear once <code>ipos/research/resolve.py</code> has written one.')
+                     'No instrument matching has run yet, so every row shows "Not resolved yet"; held, candidate and index groups appear once it has.')
     notinstr = ", ".join(f'{escape(k)} {n(*vp, "not_instrument_by_type", k)}' for k in V["not_instrument_by_type"])
     out = [f'<p class="note">One card per instrument (stock, index, commodity, FX, crypto) with every record about it from all sources. '
            f'{n(*vp, "n_instruments")} instruments hold {n(*vp, "n_records_in_view")} records; {n(*vp, "n_records_not_instrument")} records are not about one instrument '
@@ -427,10 +443,10 @@ def instruments():
         rp_ = vp + ("rows", i)
         if row["group"] != last:
             last = row["group"]
-            out.append(f'<h3>{escape(last)} <span class="sm">{n(*vp, "groups", last)} instruments{key(vp+("groups", last))}</span></h3>')
+            out.append(f'<h3>{escape(GROUP_LABEL.get(last, last))} <span class="sm">{n(*vp, "groups", last)} instruments{key(vp+("groups", last))}</span></h3>')
         ids = "; ".join(f'{escape(k)} {escape(", ".join(v))}' for k, v in row["ids_as_printed"].items())
         who = escape(" ".join(x for x in (row.get("canonical"), row.get("ticker")) if x))
-        head = (f'<div class="row"><span class="tag">{escape(row["name"])}</span><span>{badge(row["kind"] or "kind unknown", "info")} {badge(row["group"], "ok" if row["group"] in ("HELD", "CANDIDATE", "UNIVERSE") else "warn" if row["group"] == "NOT RESOLVED YET" else "info")}'
+        head = (f'<div class="row"><span class="tag">{escape(row["name"])}</span><span>{badge(row["kind"] or "kind unknown", "info")} {badge(GROUP_LABEL.get(row["group"], row["group"]), "ok" if row["group"] in ("HELD", "CANDIDATE", "UNIVERSE") else "warn" if row["group"] in ("NOT RESOLVED YET", "MAPPED_NOT_IN_EXPORT") else "info")}'
                 f'{" " + badge("mixed directions", "warn") if row["mixed_directions"] else ""}'
                 f'{" " + badge("certificate levels", "warn") if row["has_certificate_levels"] else ""}</span></div>'
                 f'<p class="sm">{who + " · " if who else ""}{n(*rp_, "n_records")} records: '
@@ -532,7 +548,7 @@ th.rot{padding:3px 2px;text-align:center}th.rot span{writing-mode:vertical-rl;tr
 .cmp .q{color:var(--mut);font-size:.8rem;list-style:none;margin-left:-1rem}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}blockquote{margin:.4rem 0;padding:.2rem .6rem;border-left:3px solid var(--acc)}.why{margin:.3rem 0}
 .pt td ul{margin:.1rem;padding-left:1rem}.legend{margin:.4rem 0}
-.inst{margin:.5rem 0}.lvs{display:flex;flex-wrap:wrap;gap:4px 10px;margin:.3rem 0}.lv{border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--bg);font-size:.82rem}
+.hist{margin:.4rem 0;font-size:.85rem}.inst{margin:.5rem 0}.lvs{display:flex;flex-wrap:wrap;gap:4px 10px;margin:.3rem 0}.lv{border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--bg);font-size:.82rem}
 table.it th,table.it td{font-size:.78rem}table.it td.q{min-width:260px}
 @media (max-width:480px){body{padding:8px;font-size:14px}h1{font-size:1.15rem}}
 """
@@ -557,9 +573,10 @@ def page():
 {missing()}
 <h2>Records by source</h2>
 {records()}
-<p class="sub">Generated by build_page.py from aggregate.json (built by aggregate.py from CONTRACT.md, runs-out/R1-R3, snapshot.json, calendar.yaml). Contract warnings: {escape("; ".join(A["validation"]["warnings"]) or "none")}{key(("validation","warnings"))}.</p>
+<hr><p class="sub">Run stamp: records loaded {escape(A["meta"]["built_at"])} from {escape(", ".join(A["meta"]["folders"]))}; snapshot as of {escape(A["meta"]["snapshot_as_of"])}. <a href="{escape(START_LINK)}">Back to the start page</a>.</p>
+<details class="sub"><summary>Loader notes ({len(A["validation"]["warnings"])} warnings)</summary><ul class="dl">{"".join("<li>" + escape(w) + "</li>" for w in A["validation"]["warnings"]) or "<li>none</li>"}</ul></details></p>
 </body></html>"""
-    (OUT_DIR / "research_flow.html").write_text(html, encoding="utf-8")
+    (OUT_DIR / "research_flow.html").write_text(html, encoding="utf-8", newline="\n")
 
 
 # ------------------------------------------------------------------ AGG.md
@@ -625,5 +642,8 @@ def agg_md():
 
 
 page()
-agg_md()
-print("wrote research_flow.html and AGG.md")
+if _a.html_only:
+    print("wrote research_flow.html")
+else:
+    agg_md()
+    print("wrote research_flow.html and AGG.md")

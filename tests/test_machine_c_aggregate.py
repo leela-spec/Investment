@@ -23,12 +23,13 @@ def run(*args):
     return subprocess.run([sys.executable, "-I", str(AGG), *map(str, args)], capture_output=True, text=True, cwd=ROOT)
 
 
-def agg(tmp_path, folders, today="2026-12-10", name="out"):
+def agg(tmp_path, folders, today="2026-12-10", name="out", extra=("--include-fixtures",)):
+    """Old tests count R2 (a test-fixture source), so they pass --include-fixtures; new tests pass extra=()."""
     cmd = []
     for f in folders:
         cmd += ["--records", f]
     out = tmp_path / name
-    p = run(*cmd, "--snapshot", SNAP, "--today", today, "--out", out)
+    p = run(*cmd, "--snapshot", SNAP, "--today", today, "--out", out, *extra)
     return p, out / "aggregate.json"
 
 
@@ -258,3 +259,53 @@ def test_trace_page_v2_record_shows_levels_and_proposed_slot(tmp_path):
     html = (folder / "trace.html").read_text(encoding="utf-8")
     assert "analyst_rating" in html and "certificate price, not the stock" in html and "Levels check" in html
     assert "Not found: <b>0</b> of 3" in html and "st-PROP" in html and "B10" in html
+
+
+# ---------------------------------------------------------------- canonical folders, fixtures, plain labels (v3)
+BUILD = ROOT / "orchestration" / "machine-c-runs" / "runs-out" / "AGG" / "build_page.py"
+
+
+@needs_data
+def test_canonical_and_fixture_folders_are_not_counted(tmp_path):
+    pytest.importorskip("pypdf")
+    real = _v2_folder(tmp_path, name="b-agent")
+    old = _v2_folder(tmp_path, lambda r, l: r.update(id="OLD-H1") or l[0].update(record_id="OLD-H1"), name="a-first")
+    # same document (same sha256) in both folders: CANONICAL.json names b-agent canonical
+    sha = json.loads((real / "highlights.json").read_text(encoding="utf-8"))[0]["locator"]["sha256"]
+    canon = tmp_path / "CANONICAL.json"
+    canon.write_text(json.dumps({"documents": {sha: {"title": "doc", "canonical": "b-agent", "superseded": ["a-first"]}}}), encoding="utf-8")
+    fx = tmp_path / "z-fixture"
+    shutil.copytree(R2, fx)          # R2 sources sit in implementation-runs/fixture-acceptance
+    p, out = agg(tmp_path, [old, real, fx], extra=("--canonical", canon))
+    assert p.returncode == 0, p.stdout + p.stderr
+    a = json.loads(out.read_text(encoding="utf-8"))
+    assert a["counts"]["records_total"] == 1 and a["counts"]["sources_total"] == 1 and list(a["routes"]) == ["b-agent"]
+    h = a["history"]
+    assert [x["folder"] for x in h["superseded"]] == ["a-first"] and h["superseded"][0]["superseded_by"] == "b-agent"
+    assert [x["folder"] for x in h["fixtures"]] == ["z-fixture"] and "fixture-acceptance" in h["fixtures"][0]["paths"][0]
+    # the fixture folder is counted again only on request
+    p, out = agg(tmp_path, [real, fx], name="inc", extra=("--include-fixtures",))
+    assert json.loads(out.read_text(encoding="utf-8"))["counts"]["records_total"] == 1 + len(json.loads((R2 / "highlights.json").read_text(encoding="utf-8")))
+
+
+@needs_data
+def test_page_has_plain_labels_start_link_and_history(tmp_path):
+    pytest.importorskip("pypdf")
+    real = _v2_folder(tmp_path, name="b-agent")
+    fx = tmp_path / "z-fixture"
+    shutil.copytree(R2, fx)
+    p, out = agg(tmp_path, [real, fx], extra=())
+    assert p.returncode == 0, p.stdout + p.stderr
+    html_dir = tmp_path / "page"
+    q = subprocess.run([sys.executable, "-I", str(BUILD), "--in", str(out.parent), "--out", str(html_dir), "--start-link", "../../index.html", "--html-only"],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert q.returncode == 0, q.stderr
+    assert not (html_dir / "AGG.md").exists()
+    html = (html_dir / "research_flow.html").read_text(encoding="utf-8")
+    import re
+    visible = re.sub(r"<title>.*?</title>", "", re.sub(r"<style.*?</style>", "", html, flags=re.S), flags=re.S)
+    visible = re.sub(r"<[^>]+>", " ", visible)
+    assert "aggregate.json" not in visible and "[counts" not in visible and "class=\"k\"" not in html
+    assert 'title="source: aggregate.json.counts.records_total"' in html          # reference kept as a tooltip
+    assert 'href="../../index.html"' in html and "Run stamp" in html
+    assert "History: 0 superseded and 1 test-fixture folders, not counted" in html and "fixture-acceptance" in html

@@ -11,6 +11,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import statistics
 import sys
@@ -28,6 +29,8 @@ ap.add_argument("--aggregate", metavar="PATH", default=str(DEF_AGG), help="aggre
 ap.add_argument("--out", metavar="PATH", default=None, help="output html (default: DIR/trace.html)")
 ap.add_argument("--original", metavar="PATH", default=None, help="original document path (default: found in the stage report)")
 ap.add_argument("--stage-report", metavar="PATH", default=None, help="stage report .md (default: docs/machine-c/test-run-*-<name>.md)")
+ap.add_argument("--start-link", metavar="URL", default=None,
+                help="link to the start page (default: relative path from the output file to data/exports/index.html)")
 args = ap.parse_args()
 
 DIR = Path(args.records).resolve()
@@ -35,6 +38,7 @@ if not (DIR / "highlights.json").is_file() or not (DIR / "landing.json").is_file
     sys.exit(f"trace_page.py: ERROR: {DIR} needs highlights.json and landing.json")
 OUT = Path(args.out).resolve() if args.out else DIR / "trace.html"
 AGGP = Path(args.aggregate).resolve()
+START_LINK = args.start_link or os.path.relpath(ROOT / "data" / "exports" / "index.html", OUT.parent).replace("\\", "/")
 ROUTE = DIR.name
 
 RECS = json.loads((DIR / "highlights.json").read_text(encoding="utf-8"))
@@ -652,7 +656,7 @@ shas = [("highlights.json", DIR / "highlights.json"), ("landing.json", DIR / "la
         ("intake copy", INTAKE), ("original", ORIG), ("stage report", STAGE)]
 srows = "".join(f"<li>{escape(n)}: <code>{sha256_file(p)}</code> <span class='sm'>{escape(str(p))}</span></li>" for n, p in shas if p and Path(p).is_file())
 FOOT = (f"<hr><p><b>Regenerate</b> (from the repo root): <code>{escape(cmd)}</code></p>"
-        f"<p class='sm'>Generated {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} by {escape(rel(HERE / 'trace_page.py'))}. Everything above is computed from the files below; no model text.</p>"
+        f"<p class='sm'><a href=\"{escape(START_LINK)}\">Back to the start page</a> &middot; generated {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} by {escape(rel(HERE / 'trace_page.py'))}. Everything above is computed from the files below; no model text.</p>"
         f"<p class='sm'>Input sha256:</p><ul class='dl sm'>{srows}</ul>")
 
 CSS = """
@@ -679,7 +683,8 @@ ul.dl{margin:.3rem 0;padding-left:1.1rem}ul.dl li{margin:.25rem 0}details summar
 
 nav = " &middot; ".join(f'<a href="#s{i}">{t}</a>' for i, t in enumerate(
     ["Arrive", "Extract", "Dissect", "Verify", "Numbers", "Landing", "Shown"], 1))
-head = (f"<h1>Document trace: {escape(DOCNAME)}</h1>"
+head = (f"<p class='sm'><a href=\"{escape(START_LINK)}\">&larr; Start page</a> &middot; run stamp {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}</p>"
+        f"<h1>Document trace: {escape(DOCNAME)}</h1>"
         f"<p class='sm'>Records folder {link(DIR)} &middot; said on {escape(', '.join(SAID) or 'not stated')} &middot; ingested on {escape(', '.join(INGESTED) or 'not stated')}</p>"
         f"<p class='bl'>{escape(BOTTOM)}</p><p class='sm'>{escape(TYPE_LINE)}</p><p class='sm'>Information only. IPOS never places an order; the owner trades by hand.</p>"
         f"{FLOW}<p>{LEGEND}</p><p class='sm'>Jump: {nav}</p>")
