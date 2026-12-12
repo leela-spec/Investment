@@ -67,14 +67,18 @@ def _fixture_db(path, with_sectors: bool = False, drop_backfill: bool = False):
     if with_sectors:
         con.execute("create table sector_dim(sector_id varchar, source_type varchar, ticker varchar, benchmark_id varchar, status varchar,"
                     " stale boolean, error varchar, weeks int, last_week date)")
-        con.execute("create table sector_weekly(sector_id varchar, week_end date, rs double, score double, state varchar)")
+        con.execute("create table sector_weekly(sector_id varchar, week_end date, rs double, close double, score double, state varchar)")
+        con.execute("insert into sector_dim values ('DJI','yahoo','^DJI',null,'ok',false,null,100,'2026-12-04')")
         con.execute("create view v_sector_latest as select 'XLK' sector_id, date '2026-12-04' week_end, 105.0 rs, 3.0 score, 'favorable' state,"
                     " 'improving' direction, 'neutral' state_prev, 'stable' direction_prev, 4 weeks_in_state, 'US Technology' as name, 'us_sector' grp,"
                     " 'US' region, 'TECHNOLOGY_AI' clusters, 'neutral' state_4w_ago, 'unfavorable' state_13w_ago, 0.05 mom13, 0.06 mom26,"
-                    " 1.0 z13, 1.1 z26, 0.02 pct_vs_ma40, 80.0 rs_pctl")
+                    " 1.0 z13, 1.1 z26, 0.02 pct_vs_ma40, 80.0 rs_pctl"
+                    " union all select 'DJI', date '2026-12-04', null, 0.0, 'neutral', 'stable', 'neutral', 'stable', 2, 'Dow Jones', 'market_index',"
+                    " 'US', null, 'neutral', 'neutral', null, null, null, null, null, null")
         con.execute("insert into sector_dim values ('XLK','yahoo','XLK','SPY','ok',false,null,100,'2026-12-04')")
         for i, w in enumerate(WEEKS):
-            con.execute("insert into sector_weekly values ('XLK',?,?,?,?)", [w.date(), 100 + i / 6, 3.0, "favorable"])
+            con.execute("insert into sector_weekly values ('XLK',?,?,?,?,?)", [w.date(), 100 + i / 6, 50.0, 3.0, "favorable"])
+            con.execute("insert into sector_weekly values ('DJI',?,null,?,?,?)", [w.date(), 30000 + 10 * i, 0.0, "neutral"])
     con.close()
 
 
@@ -274,3 +278,44 @@ def test_consensus_without_n_sources_falls_back_to_markers():
     assert c["sources"] is None and not mkr.is_alert(c) and "2 markers" in mkr.chip_html(c) and "source" not in mkr.chip_html(c)
     c = mkr.consensus(ms, dict(n_markers=2, n_sources=2, mean=15, aligned="unfavorable"))
     assert mkr.is_alert(c) and "2 sources aligned unfavorable" in mkr.chip_html(c)
+
+
+def test_market_line_has_own_group_and_uses_its_price_line(tmp_path):
+    db = tmp_path / "w.duckdb"
+    _fixture_db(db, with_sectors=True)
+    ents, _ = tr.load_sector_entities(db)
+    dji = next(e for e in ents if e["label"] == "DJI")
+    assert dji["kind"] == "market" and dji["extra"]["group"] == "market_index" and dji["scores"][-1] == 30000 + 10 * (N - 1)
+    assert "own price line" in dji["extra"]["benchmark"]
+    body = tr.load_section(tmp_path / "nohist", db, None, tmp_path, today=dt.date(2026, 12, 5))["body"]
+    assert "Market indices (not in any cluster)" in body and 'id="t-x-DJI"' in body
+
+
+def test_event_markers_drawn_on_affected_lines_not_counted(tmp_path):
+    ev = _mk(7, "event", "fomc@2026-11-25", 30, "2026-11-10", "R9")
+    ev.update(event_date="2026-11-25", event_date_basis="expires_at", affects=[dict(kind="module", id="Liquidity"), dict(kind="market", id="DJI")])
+    ev["outcome"] = dict(label="not_scoreable")
+    line = _mk(8, "module", "Liquidity", 30, "2026-11-10", "R9")
+    line["event_date"] = "2026-11-25"
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps(dict(schema_version="1.1", counts={}, markers=[ev, line], consensus=[])), encoding="utf-8")
+    mk = mkr.load(f, tmp_path, tmp_path)
+    liq = mkr.for_target(mk, {"Liquidity"}, {"module"})
+    assert len(liq) == 2 and sum(1 for m in liq if m["derived"]) == 1
+    d = next(m for m in liq if m["derived"])
+    assert d["date"] == "2026-11-25" and "FOMC" not in d["claim"] or "Event on 2026-11-25" in d["claim"]
+    assert mkr.consensus(liq)["n"] == 1                                   # the derived copy is not a second voice
+    assert len(mkr.for_target(mk, {"DJI"}, {"market"})) == 1               # an event can reach a market line
+    html = mkr.where_html(mk, lambda k, t: None)
+    assert "event" in html and "2 markers from" in html  # the event and the line marker; the copy drawn at the event date is not counted
+
+
+def test_stock_rows_say_held_or_only_in_mapping(tmp_path):
+    a = _mk(1, "stock", "name:nebius", 70, "2026-11-20", "R1")
+    a.update(stock_group="MAPPED_NOT_IN_EXPORT", held=False)
+    b = _mk(2, "stock", "US67066G1040", 70, "2026-11-20", "R1")
+    b.update(stock_group="HELD", held=True)
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps(dict(schema_version="1.1", counts={}, holdings=dict(as_of="2026-09-25", n_positions=32), markers=[a, b], consensus=[])), encoding="utf-8")
+    html = mkr.where_html(mkr.load(f, tmp_path, tmp_path), lambda k, t: None)
+    assert "in mapping, not in latest export 2026-09-25" in html and "held, holdings as of 2026-09-25" in html

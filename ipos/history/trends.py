@@ -817,7 +817,7 @@ LEGEND = f"""<ul>
 
 
 SECTOR_RANK = {"unfavorable": 0, "neutral": 1, "favorable": 2}
-SECTOR_GROUPS = [("cluster", "Portfolio clusters (mean score of their sectors)"), ("us_sector", "US sectors (relative to the S&P 500)"), ("us_industry", "US industries (relative to the S&P 500)"),
+SECTOR_GROUPS = [("cluster", "Portfolio clusters (mean score of their sectors)"), ("market_index", "Market indices (not in any cluster)"), ("market_commodity", "Market commodities (not in any cluster)"), ("us_sector", "US sectors (relative to the S&P 500)"), ("us_industry", "US industries (relative to the S&P 500)"),
                  ("eu_sector", "European sectors (relative to the STOXX Europe 600)"), ("crypto_asset", "Crypto assets (relative to the S&P 500)")]
 SECTOR_NOT_BUILT = ("Sector and industry data is not built yet (no sector_weekly table in the warehouse). This section fills when "
                     "python -I -m ipos.sectors has run; no placeholder rows are drawn.")
@@ -827,8 +827,12 @@ def short_name(name: str) -> str:
     return re.sub(r"\s*\(.*?\)", "", name).strip() or name
 
 
+def _ok_state(s) -> str:
+    return str(s) if s in SECTOR_RANK else "nodata"
+
+
 def _state_move(now: str, then: str | None, h: int) -> str:
-    if then is None or isnan(then) or then not in SECTOR_RANK:
+    if now not in SECTOR_RANK or then is None or isnan(then) or then not in SECTOR_RANK:
         return '<span class="dir dir-na">n/a</span>'
     d = SECTOR_RANK[now] - SECTOR_RANK[then]
     dr = "improving" if d > 0 else "worsening" if d < 0 else "stable"
@@ -852,7 +856,7 @@ def load_sector_entities(db_path: Path | None) -> tuple[list[dict], str]:
         if latest.empty:
             return [], SECTOR_NOT_BUILT
         dim = con.execute("select sector_id,source_type,ticker,benchmark_id,status,stale,error,weeks,last_week from sector_dim").fetchdf().set_index("sector_id")
-        hist = con.execute("select sector_id, week_end, rs, score, state from sector_weekly order by 1,2").fetchdf()
+        hist = con.execute("select sector_id, week_end, rs, close, score, state from sector_weekly order by 1,2").fetchdf()
         clusters_hist = pd.DataFrame()
         if "cluster_weekly" in tabs:
             clusters_hist = con.execute("select cluster_id, week_end, n_sectors, score_mean, n_favorable, n_unfavorable, state, direction "
@@ -870,7 +874,8 @@ def load_sector_entities(db_path: Path | None) -> tuple[list[dict], str]:
         g = groups.get(r.sector_id)
         if g is None or g.empty:
             continue
-        rs = [None if isnan(v) else float(v) for v in g["rs"]]
+        line = g["rs"] if g["rs"].notna().any() else g["close"]  # market lines have no benchmark: their own price line
+        rs = [None if isnan(v) else float(v) for v in line]
         vals = [v for v in rs if v is not None]
         lo, hi = (min(vals), max(vals)) if vals else (0.0, 1.0)
         d = dim.loc[r.sector_id] if r.sector_id in dim.index else None
@@ -885,20 +890,20 @@ def load_sector_entities(db_path: Path | None) -> tuple[list[dict], str]:
         if pd.Timestamp(r.week_end) < newest:
             flags.append(f"newest row {_wk(r.week_end)}")
         lo_obs = obs.get(r.sector_id)
-        e = dict(id=f"t-x-{r.sector_id}", label=r.sector_id, kind="sector" if str(r.grp).endswith("sector") else "industry",
+        e = dict(id=f"t-x-{r.sector_id}", label=r.sector_id, kind="market" if str(r.grp).startswith("market") else "sector" if str(r.grp).endswith("sector") else "industry",
                  parent=str(r.grp), score=float(r.score), score_txt=f"{float(r.score):+.0f}", as_of=_wk(r.week_end), live=not flags,
                  note=str(r.name), flags=flags, last_obs=_wk(lo_obs) if lo_obs is not None and not isnan(lo_obs) else _wk(r.week_end),
                  source=f"{d['source_type']} {d['ticker']} vs {d['benchmark_id']}" if d is not None else "", dates=[_wk(x) for x in g["week_end"]],
                  scores=rs, classes=["live"] * len(rs),
                  spark_vals=[None if v is None else (50.0 if hi == lo else 100.0 * (v - lo) / (hi - lo)) for v in rs],
-                 state=str(r.state), state_prev=str(r.state_prev), state_4w=str(r.state_4w_ago) if r.state_4w_ago is not None else None,
+                 state=_ok_state(r.state), state_prev=_ok_state(r.state_prev), state_4w=str(r.state_4w_ago) if r.state_4w_ago is not None else None,
                  d1=None, d4=None, d13=None, dir4="na", dir13="na", dir8=str(r.direction),
-                 extra=dict(group=str(r.grp), region=str(r.region), clusters=str(r.clusters) if r.clusters else "", weeks_in_state=int(r.weeks_in_state),
+                 extra=dict(group=str(r.grp), region=str(r.region), clusters=str(r.clusters) if r.clusters else "", weeks_in_state=0 if isnan(r.weeks_in_state) else int(r.weeks_in_state),
                             rs=float(r.rs), mom13=float(r.mom13), mom26=float(r.mom26), z13=float(r.z13), z26=float(r.z26),
                             pct_vs_ma40=float(r.pct_vs_ma40), rs_pctl=float(r.rs_pctl), direction=str(r.direction),
                             state_13w=str(r.state_13w_ago) if r.state_13w_ago is not None else None,
                             hist_score=[None if isnan(v) else float(v) for v in g["score"]],
-                            benchmark=str(d["benchmark_id"]) if d is not None else ""))
+                            benchmark=str(d["benchmark_id"]) if d is not None and d["benchmark_id"] not in (None, "None") and not isnan(d["benchmark_id"]) else "none (own price line)"))
         e["cell4"] = _state_move(e["state"], e["state_4w"], 4)
         e["cell13"] = _state_move(e["state"], e["extra"]["state_13w"], 13)
         e["sub"] = (f'{esc(r.name)} · relative strength vs {esc(e["extra"]["benchmark"])}: {esc(r.direction)} (8 weeks) · '
@@ -1074,7 +1079,7 @@ JS_SECTION = """(function(){function o(){var h=location.hash;if(!h||h.indexOf('#
 while(el){if(el.tagName==='DETAILS')el.open=true;el=el.parentElement;}var t=document.getElementById(h.slice(1));if(t)t.scrollIntoView();}
 window.addEventListener('hashchange',o);o();})();"""
 
-MARKER_KINDS = {"module": {"module"}, "series": {"series", "index"}, "sector": {"sector"}, "industry": {"sector"}, "cluster": {"cluster"}}
+MARKER_KINDS = {"module": {"module"}, "series": {"series", "index"}, "sector": {"sector"}, "industry": {"sector"}, "market": {"market"}, "cluster": {"cluster"}}
 
 
 def entity_target(e: dict) -> tuple[str, set[str]]:

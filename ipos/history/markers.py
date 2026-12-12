@@ -78,9 +78,17 @@ def normalise(raw: dict, base_dir: Path | None = None, repo: Path | None = None)
             claim=str(m.get("claim") or ""), source=str(m.get("source_title") or m.get("source_path") or ""), quote=str(m.get("quote") or ""),
             expires=m.get("effective_expires_at"), expiry_basis=m.get("expiry_basis"), status=str(m.get("status") or "active"),
             strength=m.get("strength"), reason=str(m.get("score_reason") or ""), outcome=str(oc.get("label") or "pending"),
-            outcome_reason=str(oc.get("reason") or ""), url=_link(m, base_dir, repo), htype=m.get("highlight_type")))
+            outcome_reason=str(oc.get("reason") or ""), url=_link(m, base_dir, repo), htype=m.get("highlight_type"),
+            event_date=m.get("event_date"), affects=m.get("affects") or [], derived=False,
+            stock_group=m.get("stock_group"), ticker=m.get("ticker")))
+    # a dated event has no line of its own: draw it at its event date on every line it touches (marked "derived": not counted, no consensus)
+    for m in [x for x in out if x["kind"] == "event" and x["event_date"]]:
+        for a in m["affects"]:
+            if a.get("kind") and a.get("id"):
+                out.append(dict(m, id=f'{m["id"]}>{a["id"]}', kind=str(a["kind"]), tid=str(a["id"]), label=str(a["id"]), date=str(m["event_date"])[:10],
+                                hollow=False, derived=True, claim=f'Event on {m["event_date"]} ({m["label"]}): {m["claim"]}'))
     cons = {(c["target_kind"], c["target_id"]): c for c in raw.get("consensus", []) or []}
-    return dict(markers=out, consensus=cons, generated=raw.get("generated_at"), as_of=raw.get("as_of"), counts=raw.get("counts") or {},
+    return dict(markers=out, consensus=cons, generated=raw.get("generated_at"), as_of=raw.get("as_of"), counts=raw.get("counts") or {}, holdings=raw.get("holdings") or {},
                 by_target={})
 
 
@@ -102,7 +110,7 @@ def for_target(mk: dict | None, ids: set[str], kinds: set[str]) -> list[dict]:
 
 def consensus(markers: list[dict], from_file: dict | None = None) -> dict | None:
     """Chip data for one target, from ACTIVE markers only: n, sources, mean, aligned (favorable / unfavorable / mixed / none)."""
-    act = [m for m in markers if m["status"] != "expired"]
+    act = [m for m in markers if m["status"] != "expired" and not m.get("derived")]
     if not act:
         return None
     if from_file:
@@ -155,27 +163,41 @@ def svg_marker(m: dict, x: float, y: float, r: float = 8.0, numbers: bool = True
     return f'<a href="{esc(m["url"])}" target="_blank" rel="noopener">{g}</a>' if m["url"] else g
 
 
+def stock_note(m: dict, holdings: dict | None) -> str:
+    """Stock rows say what the stock is to the owner: held (latest broker export), candidate, or only in the mapping."""
+    if m["kind"] != "stock":
+        return ""
+    asof = (holdings or {}).get("as_of")
+    g = m.get("stock_group")
+    if g == "HELD":
+        return f' (held, holdings as of {asof})' if asof else " (held)"
+    if g == "MAPPED_NOT_IN_EXPORT":
+        return f" (in mapping, not in latest export {asof})" if asof else " (in mapping, not in latest export)"
+    return f" ({str(g).lower()})" if g else ""
+
+
 def where_html(mk: dict | None, link_for) -> str:
     """Compact 'Where research is' list: target, markers, consensus. ``link_for(kind, tid)`` -> anchor or None."""
     if not mk:
         return f'<div class="empty">{esc(NO_FILE)}</div>'
     groups: dict[tuple[str, str], list[dict]] = {}
-    for m in mk["markers"]:
+    real = [m for m in mk["markers"] if not m.get("derived")]
+    for m in real:
         groups.setdefault((m["kind"], m["tid"]), []).append(m)
     rows = []
     for (k, t), ms in groups.items():
         c = consensus(ms, mk["consensus"].get((k, t)))
-        rows.append((k, t, ms[0]["label"], len(ms), c))
+        rows.append((k + stock_note(ms[0], mk.get("holdings")), t, ms[0]["label"], len(ms), c))
     rows.sort(key=lambda r: (0 if is_alert(r[4]) else 1, -(r[4]["n"] if r[4] else 0), r[0], r[1]))
     body = []
     for k, t, lab, n, c in rows:
-        a = link_for(k, t)
+        a = link_for(k.split(" ", 1)[0], t)
         name = f'<a href="#{esc(a)}">{esc(lab)}</a>' if a else esc(lab)
         body.append(f'<tr class="{"al-row al-" + c["aligned"] if is_alert(c) else ""}"><td>{esc(k)}</td><td>{name}</td><td>{n}</td>'
                     f'<td>{chip_html(c) or "<span class=\'na\'>all expired</span>"}</td>'
                     f'<td>{c["outcomes"]["right"] if c else 0} / {c["outcomes"]["wrong"] if c else 0} / {c["outcomes"]["pending"] if c else 0}</td></tr>')
     cnt = mk.get("counts", {})
-    head = (f'<p class="note">{len(mk["markers"])} markers from {cnt.get("records", "?")} research records on {len(rows)} targets; file as of '
+    head = (f'<p class="note">{len(real)} markers from {cnt.get("records", "?")} research records on {len(rows)} targets; file as of '
             f'{esc(mk.get("as_of") or "?")}. Value = 0 to 100 favorable scale. Chips count active (not expired) markers; '
             f'"aligned" needs 2 or more independent sources. Outcome column: right / wrong / pending of the active markers.</p>')
     return (head + '<table class="rp"><thead><tr><th>Kind</th><th>Target</th><th>Markers</th><th>Consensus</th><th>Right / wrong / pending</th></tr></thead>'
