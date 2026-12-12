@@ -117,6 +117,10 @@ def render(snapshot: dict, research: dict) -> str:
             f'<td class="num">{it["target_weight_pct"]:.1f}%</td>'
             f'<td>{_research_cell(held_by_isin, it["instrument"], "no research")}</td></tr>')
     outside = [h for isin, h in held_by_isin.items() if isin not in matrix_isins and h["n_active"]]
+    mapped_rows = [h for h in (research.get("mapped") or []) if h["n_active"]]         if research.get("status") == "loaded" else []
+    mapped_by_isin = {h["isin"]: h for h in mapped_rows}
+    held_by_isin = {**mapped_by_isin, **held_by_isin}
+    outside = outside + mapped_rows
     out_rows = "".join(
         f'<tr class="has"><td><strong>{html.escape(h["name"] or h["isin"])}</strong><br>'
         f'<span class="q">{html.escape(h["isin"])}</span></td>'
@@ -137,7 +141,8 @@ def render(snapshot: dict, research: dict) -> str:
     out_rows = "".join(
         f'<tr class="has"><td><strong>{html.escape(h["name"] or h["isin"])}</strong><br>'
         f'<span class="q">{html.escape(h["isin"])}</span>'
-        + ('<br><span class="q">mapped, no position in the exports</span>' if h["isin"] in mapped_missing else "")
+        + ('<br><span class="q">mapped, no position in the exports</span>'
+           if h["isin"] in mapped_missing or h["isin"] in mapped_by_isin else "")
         + f'</td><td>{_research_cell(held_by_isin, h["isin"], "no research")}</td></tr>' for h in outside)
     outside_html = (
         f'<h2>Held per research, not in the action matrix</h2><div class="sub">{reason}</div>'

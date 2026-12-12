@@ -780,6 +780,17 @@ _TEMPLATE = """<!doctype html>
 {% endfor %}</table>
 {% else %}<div class="sub">No active research note on a held instrument.</div>{% endif %}
 
+{% if rs.mapped %}
+<h3 class="sub" style="margin:16px 0 4px">In mapping, not in latest export <span style="font-weight:400">(holdings as of {{ rs.holdings_as_of }}; not counted as held)</span></h3>
+<table><thead><tr><th>Note (score 0-100, favorable)</th><th>Said on</th><th>Expires</th><th>Levels (basis)</th><th>Quote</th></tr></thead>
+{% for h in rs.mapped %}<tbody>
+<tr class="rs-head"><td colspan="5"><strong>{{ h.name }}</strong>{% if h.ticker %} <code>{{ h.ticker }}</code>{% endif %} · {{ h.n_active }} active note{{ "s" if h.n_active != 1 }} · consensus {{ h.consensus.mean if h.consensus.mean is not none else "n/a" }} ({{ h.consensus.label }}){% if h.n_expired %} · <span class="sub">{{ h.n_expired }} expired hidden</span>{% endif %}</td></tr>
+{% for n in h.notes %}<tr>{{ rs_note_cells(n) }}</tr>
+{% endfor %}{% if h.n_more %}<tr><td colspan="5" class="sub">+{{ h.n_more }} more active note{{ "s" if h.n_more != 1 }} for {{ h.name }} in <code>research_markers.json</code></td></tr>{% endif %}
+</tbody>
+{% endfor %}</table>
+{% endif %}
+
 <h3 class="sub" style="margin:16px 0 4px">Research candidates <span style="font-weight:400">(not held; nothing changes in Machine B until you add a name)</span></h3>
 {% if rs.candidates %}
 {% for d in rs.candidates %}

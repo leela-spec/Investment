@@ -152,3 +152,21 @@ def test_machine_b_page_adds_research_and_leaves_decisions_alone(tmp_path):
     assert "4.2%" in page and "1.1%" in page and "HOLD" in page and "TRIM" in page
     assert page.index("Heldco") < page.index("Otherco")          # holdings with research first
     assert render_machine_b(snap, build_research_block(AS_OF, tmp_path / "x.json")).count("No research loaded") == 1
+
+
+def test_mapped_not_in_export_is_neither_held_nor_candidate(populated_db, as_of, tmp_path):
+    day = as_of
+    mk = _markers(day) + [
+        _m("N1|a", "stock", "NL0000000002", "Mapco", group="MAPPED_NOT_IN_EXPORT", quote="mapco view",
+           exp=(day + dt.timedelta(days=30)).isoformat(), said=(day - dt.timedelta(days=7)).isoformat(), rec="R9")]
+    p = _write(tmp_path, mk, _cons(), day.isoformat())
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["holdings"] = {"as_of": "2026-09-25", "n_positions": 32}
+    p.write_text(json.dumps(data), encoding="utf-8")
+    b = build_research_block(day, p)
+    assert [r["name"] for r in b["mapped"]] == ["Mapco"] and b["holdings_as_of"] == "2026-09-25"
+    assert "Mapco" not in [r["name"] for r in b["held"]]
+    assert "Mapco" not in [n["name"] for d in b["candidates"] for n in d["names"]]
+    html, md = _render_both(populated_db, as_of, b)
+    for needle in ("In mapping, not in latest export", "Mapco", "mapco view", "2026-09-25"):
+        assert needle in html and needle in md, needle

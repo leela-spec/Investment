@@ -165,6 +165,15 @@ _Display only: nothing here moves a weight or an order._
 {% endif %}{% endfor %}{% else %}_No active research note on a held instrument._
 {% endif %}
 
+{% if research.mapped %}
+### In mapping, not in latest export
+_Holdings as of {{ research.holdings_as_of }}; a mapping line with no position in the export is not counted as held._
+{% for h in research.mapped %}- **{{ h.name }}**{% if h.ticker %} `{{ h.ticker }}`{% endif %} · {{ h.n_active }} active note{{ "s" if h.n_active != 1 }} · consensus {{ h.consensus.mean if h.consensus.mean is not none else "n/a" }} ({{ h.consensus.label }}){% if h.n_expired %} · {{ h.n_expired }} expired hidden{% endif +%}
+{% for n in h.notes %}  - {{ rs_note(n) }}
+{% endfor %}{% if h.n_more %}  - +{{ h.n_more }} more active note{{ "s" if h.n_more != 1 }} in `research_markers.json`
+{% endif %}{% endfor %}
+{% endif %}
+
 ### Research candidates
 _Not held; nothing changes in Machine B until you add a name._
 

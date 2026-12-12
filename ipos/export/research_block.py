@@ -206,6 +206,7 @@ def build_research_block(as_of: dt.date, markers_path: Path | None = None) -> di
     cons = _consensus_index(data)
 
     held: dict[str, dict] = {}
+    mapped: dict[str, dict] = {}      # in portfolio_mapping.yaml, no position in the latest export
     cand_by_doc: dict[str, dict] = {}
     mod: dict[str, dict] = {}
     n_other_active = 0
@@ -217,8 +218,9 @@ def build_research_block(as_of: dt.date, markers_path: Path | None = None) -> di
         counts[st] += 1
         kind, tid = m.get("target_kind"), m.get("target_id")
         if kind == "stock":
-            if m.get("held"):
-                h = held.setdefault(tid, {"isin": tid, "name": m.get("target_label"),
+            if m.get("held") or m.get("stock_group") == "MAPPED_NOT_IN_EXPORT":
+                bucket = held if m.get("held") else mapped
+                h = bucket.setdefault(tid, {"isin": tid, "name": m.get("target_label"),
                                           "ticker": m.get("ticker"), "notes": [], "n_expired": 0,
                                           "n_undated": 0})
                 if st == "active":
@@ -251,25 +253,29 @@ def build_research_block(as_of: dt.date, markers_path: Path | None = None) -> di
         elif st == "active":
             n_other_active += 1
 
-    held_rows = []
-    for tid, h in held.items():
-        if not h["notes"] and not h["n_expired"] and not h["n_undated"]:
-            continue
-        notes = h["notes"]
-        c = _cons_view(cons.get(("stock", tid)), notes)
-        newest = _newest(notes)
-        row = {"isin": tid, "name": h["name"], "ticker": h["ticker"], "n_active": len(notes),
-               "n_expired": h["n_expired"], "n_undated": h["n_undated"], "consensus": c,
-               "newest_said_on": newest["said_on"] if newest else None,
-               "newest_link": newest["link"] if newest else None,
-               "notes": notes[:MAX_NOTES_HELD], "n_more": max(0, len(notes) - MAX_NOTES_HELD)}
-        held_rows.append(row)
-        by_inst[tid] = {k: row[k] for k in ("name", "n_active", "n_expired", "newest_said_on",
-                                            "newest_link")}
-        by_inst[tid]["mean"] = c["mean"]
-        by_inst[tid]["aligned"] = c["aligned"]
-        by_inst[tid]["n_sources"] = c["n_sources"]
-    held_rows.sort(key=lambda r: (-r["n_active"], r["name"] or ""))
+    def _rows(group: dict, track: bool) -> list[dict]:
+        out = []
+        for tid, h in group.items():
+            if not h["notes"] and not h["n_expired"] and not h["n_undated"]:
+                continue
+            notes = h["notes"]
+            c = _cons_view(cons.get(("stock", tid)), notes)
+            newest = _newest(notes)
+            row = {"isin": tid, "name": h["name"], "ticker": h["ticker"], "n_active": len(notes),
+                   "n_expired": h["n_expired"], "n_undated": h["n_undated"], "consensus": c,
+                   "newest_said_on": newest["said_on"] if newest else None,
+                   "newest_link": newest["link"] if newest else None,
+                   "notes": notes[:MAX_NOTES_HELD], "n_more": max(0, len(notes) - MAX_NOTES_HELD)}
+            out.append(row)
+            if track:
+                by_inst[tid] = {k: row[k] for k in ("name", "n_active", "n_expired", "newest_said_on",
+                                                    "newest_link")}
+                by_inst[tid].update(mean=c["mean"], aligned=c["aligned"], n_sources=c["n_sources"])
+        out.sort(key=lambda r: (-r["n_active"], r["name"] or ""))
+        return out
+
+    held_rows = _rows(held, True)
+    mapped_rows = _rows(mapped, False)
 
     cand_rows = []
     for doc in cand_by_doc.values():
@@ -316,10 +322,13 @@ def build_research_block(as_of: dt.date, markers_path: Path | None = None) -> di
         "stale_note": stale,
         "counts": {**counts, "other_active": n_other_active,
                    "held_active": sum(r["n_active"] for r in held_rows),
+                   "mapped_active": sum(r["n_active"] for r in mapped_rows),
                    "candidate_active": sum(n["n_active"] for d in cand_rows for n in d["names"]),
                    "module_active": sum(r["n_active"] for r in mod_rows),
                    "n_documents": len({m.get("source_path") for m in markers})},
-        "held": held_rows, "candidates": cand_rows, "modules": mod_rows,
+        "held": held_rows, "mapped": mapped_rows,
+        "holdings_as_of": (data.get("holdings") or {}).get("as_of") or "unknown",
+        "candidates": cand_rows, "modules": mod_rows,
         "by_instrument": by_inst,
     }
 
