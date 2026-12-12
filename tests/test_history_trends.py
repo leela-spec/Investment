@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 
 import duckdb
 import pandas as pd
@@ -158,7 +159,9 @@ def test_page_from_fixture_warehouse(tmp_path):
     # what changed lists the Credit flip
     hd = tr.build_headline(frames, mods, series, origins)
     ch = tr.what_changed(hd, mods + series)
-    assert any("Credit" in i["text"] and "unfavorable" in i["text"] for i in ch if i["kind"] == "flip")
+    flip = next(i for i in ch if i["kind"] == "flip" and "Credit" in i["text"])
+    assert "Neutral → Unfavorable" in flip["text"] and "(41 → 38)" in flip["text"] and "week of 2026-12-04" in flip["text"] and not flip["up"]
+    assert "State changes this week" in tr.changes_html(ch) and "▼" in tr.changes_html(ch)
     # no sector table in this fixture: honest empty state, no rows
     assert "not built yet" in page and 'id="t-x-' not in page
     # every tile links to a detail section that exists
@@ -244,8 +247,8 @@ def test_markers_consensus_alert_and_expiry(tmp_path):
     assert len(liq) == 4
     c = mkr.consensus(liq, mk["consensus"][("module", "Liquidity")])
     assert c["n"] == 3 and c["aligned"] == "unfavorable" and mkr.is_alert(c)
-    own = mkr.consensus(liq)  # recomputed without the file block: the expired 90 is left out, 45 is neutral -> mixed
-    assert own["n"] == 3 and own["aligned"] == "mixed" and abs(own["mean"] - 25) < 1e-9
+    own = mkr.consensus(liq)  # recomputed without the file block: the expired 90 is left out; R1 says 10, R2 says (20+45)/2 = 32.5
+    assert own["n"] == 3 and own["sources"] == 2 and own["aligned"] == "unfavorable" and abs(own["mean"] - 21.25) < 1e-9
     one = mkr.consensus(mkr.for_target(mk, {"Commodities"}, {"module"}), mk["consensus"][("module", "Commodities")])
     assert not mkr.is_alert(one)  # one source is dimmed, never highlighted
     assert mkr.consensus([m for m in liq if m["status"] == "expired"]) is None
@@ -266,7 +269,7 @@ def test_page_shows_markers_chip_alert_and_whats_changed(tmp_path):
     body = tr.load_section(tmp_path / "nohist", db, _markers_file(tmp_path), tmp_path / "out", today=dt.date(2026, 12, 5))["body"]
     assert "2 sources aligned unfavorable" in body                       # chip on the Liquidity row
     assert "alert al-unfavorable" in body                      # the row is highlighted
-    assert "research sources aligned unfavorable on Liquidity" in body    # first in "what changed"
+    assert "research sources aligned unfavorable on Central bank liquidity" in body    # in "what changed", plain name
     assert 'class="mkg"' in body and "claim 1" in body and 'verbatim words' in body  # marker with claim and quote in the tooltip
     assert "Where research is" in body and "markers from 4 research records" in body
     assert "right / wrong / pending" in body.lower()
@@ -288,7 +291,7 @@ def test_market_line_has_own_group_and_uses_its_price_line(tmp_path):
     assert dji["kind"] == "market" and dji["extra"]["group"] == "market_index" and dji["scores"][-1] == 30000 + 10 * (N - 1)
     assert "own price line" in dji["extra"]["benchmark"]
     body = tr.load_section(tmp_path / "nohist", db, None, tmp_path, today=dt.date(2026, 12, 5))["body"]
-    assert "Market indices (not in any cluster)" in body and 'id="t-x-DJI"' in body
+    assert "Market lines" in body and 'id="t-x-DJI"' in body
 
 
 def test_event_markers_drawn_on_affected_lines_not_counted(tmp_path):
@@ -319,3 +322,81 @@ def test_stock_rows_say_held_or_only_in_mapping(tmp_path):
     f.write_text(json.dumps(dict(schema_version="1.1", counts={}, holdings=dict(as_of="2026-09-25", n_positions=32), markers=[a, b], consensus=[])), encoding="utf-8")
     html = mkr.where_html(mkr.load(f, tmp_path, tmp_path), lambda k, t: None)
     assert "in mapping, not in latest export 2026-09-25" in html and "held, holdings as of 2026-09-25" in html
+
+
+# ---------------------------------------------------------------- v3: verdict, bullet bar, chip split, scorecard, rotation, holdings
+
+def _section(tmp_path, markers=None, today=dt.date(2026, 12, 5), sectors=False):
+    db = tmp_path / "w.duckdb"
+    _fixture_db(db, with_sectors=sectors)
+    return tr.load_section(tmp_path / "nohist", db, markers, tmp_path / "out", today=today)["body"]
+
+
+def test_verdict_is_one_computed_sentence(tmp_path):
+    body = _section(tmp_path)
+    v = re.search(r'<p class="verdict" id="t-summary"><b>Verdict.</b> (.*?)</p>', body).group(1)
+    assert v.startswith("1 favorable, 0 neutral and 1 unfavorable macro areas (1 without live data).")
+    assert "Usable risk budget 33 of 100" in v and "Regime TRENDY for 10 weeks." in v and "1 state change this week." in v and "Data as of 2026-12-04." in v
+
+
+def test_bullet_bar_has_now_and_ticks_for_4_and_13_weeks(tmp_path):
+    db = tmp_path / "w.duckdb"
+    _fixture_db(db)
+    frames = tr.load_frames_warehouse(db)
+    origins = tr.week_origins(list(frames["budget"]["as_of_date"]), None, frames["stored"])
+    mods, _ = tr.build_entities(frames, tr.load_warehouse(db, LAST), origins)
+    c = next(m for m in mods if m["label"] == "Commodities")
+    svg = tr.bullet_svg(c)
+    assert "4 weeks ago: 66" in svg and "13 weeks ago: 52" in svg and 'aria-label="score 72 on 0 to 100' in svg
+    assert tr.bullet_svg(dict(kind="sector", score=1.0)) == ""   # sector rows have no 0-100 score
+
+
+def test_chip_shows_split_n_median_and_spread_and_is_honest_about_one_source():
+    one = mkr.consensus([dict(record="R1", source="Chartzeit", value=30, status="active", outcome="pending"),
+                         dict(record="R1", source="Chartzeit", value=70, status="active", outcome="pending")])
+    h = mkr.chip_html(one)
+    assert "1 source (Chartzeit)" in h and "2 markers" in h and "consensus" not in h.replace("not a consensus", "") and "aligned" not in h
+    many = mkr.consensus([dict(record="R1", source_id="a", source="A", value=10, status="active", outcome="pending"),
+                          dict(record="R2", source_id="b", source="B", value=20, status="active", outcome="pending"),
+                          dict(record="R3", source_id="c", source="C", value=60, status="active", outcome="pending")])
+    h = mkr.chip_html(many)
+    assert "3 sources, mixed" in h and "median 20" in h and "spread 50" in h and "1 favorable / 0 neutral / 2 unfavorable" in h and "<svg" in h
+    al = mkr.consensus([dict(record="R1", source_id="a", source="A", value=10, status="active", outcome="pending"),
+                        dict(record="R2", source_id="b", source="B", value=30, status="active", outcome="pending")])
+    assert "2 sources aligned unfavorable" in mkr.chip_html(al) and mkr.is_alert(al)
+
+
+def test_scorecard_has_no_hit_rate_below_n_10():
+    def m(i, o):
+        return dict(id=i, date="2026-11-01", label="EUR/USD", outcome=o, claim="c", outcome_reason="r", source="S", derived=False)
+    mk = dict(markers=[m(i, "right") for i in range(3)] + [m(9, "pending")], outcome_summary=dict(next_scoreable_on="2026-12-27"))
+    h = mkr.scorecard_html(mk)
+    assert "3 scored: 3 right, 0 wrong" in h and "Hit rate is not shown: n = 3, it needs at least 10" in h and "next scoreable on 2026-12-27" in h
+    mk["markers"] += [m(i, "wrong" if i % 2 else "right") for i in range(20, 30)]
+    assert "Hit rate" in mkr.scorecard_html(mk) and "not shown" not in mkr.scorecard_html(mk)
+    assert "Nothing has been scored yet" in mkr.scorecard_html(dict(markers=[m(1, "pending")]))
+
+
+def test_rotation_points_and_plot():
+    e = dict(label="TECH", id="t-c-TECH", state="neutral", scores=[0.0, 0.5, 1.0, 1.0, 2.0, 2.5, 3.0, 2.0], extra={"direction": "improving"}, disp="Tech")
+    pts = tr.rotation_points(e, trail=3)
+    assert pts == [(2.5, 2.5 - 0.5), (3.0, 2.0), (2.0, 1.0)]
+    h = tr.rotation_html([e])
+    assert "centre 0" in h and "S&P 500" in h and "STOXX Europe 600" in h and "Weakening" in h and "not trade signals" in h
+
+
+def test_heat_table_groups_by_cluster_and_holdings_join(tmp_path):
+    db = tmp_path / "w.duckdb"
+    _fixture_db(db, with_sectors=True)
+    con = duckdb.connect(str(db))
+    con.execute("create table cluster_weekly(cluster_id varchar, week_end date, n_sectors int, score_mean double, n_favorable int, n_unfavorable int, state varchar, direction varchar)")
+    for i, w in enumerate(WEEKS):
+        con.execute("insert into cluster_weekly values ('TECHNOLOGY_AI', ?, 1, ?, 1, 0, 'favorable', 'improving')", [w.date(), 1.0 + i / 20])
+    con.close()
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps(dict(schema_version="1.2", counts={}, holdings=dict(as_of="2026-09-25", n_positions=32), consensus=[], markers=[
+        dict(_mk(1, "stock", "US67066G1040", 70, "2026-11-20", "R1"), target_label="NVIDIA Corp", stock_group="HELD", held=True)])), encoding="utf-8")
+    body = tr.load_section(tmp_path / "nohist", db, f, tmp_path / "out", today=dt.date(2026, 12, 5))["body"]
+    assert "1 of 1 sectors favorable" in body                         # XLK sits under its cluster
+    assert "Broker export of" not in body and "broker export of 2026-09-25, 71 days old" in body and "positions may have changed" in body
+    assert "NVIDIA Corp" in body and "1 source" in body               # holding joined to its research chip

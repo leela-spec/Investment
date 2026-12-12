@@ -48,6 +48,9 @@ MARKER_COLS = ("origin", "row_origin", "data_origin", "history_kind", "is_backfi
 STATE_LABEL = {"favorable": "Favorable", "neutral": "Neutral", "unfavorable": "Unfavorable", "nodata": "No live data"}
 DIR_LABEL = {"improving": "improving", "stable": "stable", "worsening": "worsening", "na": "n/a"}
 DIR_ARROW = {"improving": "↗", "stable": "→", "worsening": "↘", "na": "·"}
+MODULE_LABELS = {"Commodities": "Commodities", "Credit": "Credit spreads", "EquityRisk": "Equity risk appetite", "FX": "US dollar and FX",
+                 "Fundamentals": "Economy and sentiment", "GrowthRisk": "Growth outlook (yield curve)", "Liquidity": "Central bank liquidity",
+                 "RatesLiquidity": "Rates and liquidity conditions"}
 REGIME_CSS = {"TRENDY": "r-trendy", "CHOPPY": "r-choppy", "UNCERTAIN": "r-uncertain"}
 
 
@@ -331,6 +334,8 @@ def make_entity(eid: str, label: str, kind: str, dates: list[pd.Timestamp], scor
     e["state_prev"] = state_of(prev, live)
     st4 = value_at(ts, now_date - pd.Timedelta(days=28))
     e["state_4w"] = state_of(st4, live)
+    e["v1"], e["v4"], e["v13"] = (None if isnan(v) else float(v) for v in (prev, st4, value_at(ts, now_date - pd.Timedelta(days=7 * 13))))
+    e["disp"] = label
     return e
 
 
@@ -402,8 +407,8 @@ def build_entities(frames: dict, wh: dict, origins: dict[str, str]) -> tuple[lis
                           extra=dict(n_series=int(lr.get("n_series", 0) or 0), n_live=n_live, share=share,
                                      live_only=None if isnan(lr.get("live_only_score")) else float(lr["live_only_score"]),
                                      newest_obs=max(olds) if olds else None,
-                                     weakest=(weakest["label"], weakest["score"]) if weakest else None,
-                                     strongest=(strongest["label"], strongest["score"]) if strongest else None,
+                                     weakest=(weakest["note"] or weakest["label"], weakest["score"]) if weakest else None,
+                                     strongest=(strongest["note"] or strongest["label"], strongest["score"]) if strongest else None,
                                      mid=mid))
         mods.append(ent)
     return mods, series_ents
@@ -427,6 +432,19 @@ def _contrib_reason(b: pd.DataFrame, h: int) -> str:
     verb = "rose" if total > 0.05 else "fell" if total < -0.05 else "was flat"
     base = f"Base budget {verb} {abs(total):.1f} points over {h} weeks ({p['base_risk_budget']:.1f} to {last['base_risk_budget']:.1f})"
     return base + (f"; most of it from {parts}." if parts and verb != "was flat" else ".")
+
+
+def finalize_labels(ents: list[dict], cluster_names: dict[str, str] | None = None) -> None:
+    """Plain names for the operator; the internal id stays in the tooltip (``label``)."""
+    for e in ents:
+        if e["kind"] == "module":
+            e["disp"] = MODULE_LABELS.get(e["label"], e["label"])
+        elif e["kind"] == "series":
+            e["disp"] = e["note"] or e["label"]
+        elif e["kind"] == "cluster":
+            e["disp"] = (cluster_names or {}).get(e["label"]) or e["label"].replace("_", " ").title()
+        else:
+            e["disp"] = short_name(e["note"]) if e.get("note") else e["label"]
 
 
 def build_headline(frames: dict, mods: list[dict], series: list[dict], origins: dict[str, str]) -> dict:
@@ -471,42 +489,73 @@ def build_headline(frames: dict, mods: list[dict], series: list[dict], origins: 
 
 # ---------------------------------------------------------------- what changed
 
+def verdict_text(hd: dict, n_changes: int) -> str:
+    """One plain sentence computed from the data (the strip above the tiles)."""
+    c = hd["counts"]
+    own = {"favorable": "upper quarter of its own history", "unfavorable": "lower quarter of its own history", "neutral": "middle half of its own history",
+           "nodata": "no value"}[hd["budget_state"]]
+    d4 = hd["chg"][4]["base"]
+    move = "" if d4 is None else (f", {'up' if d4 > 0 else 'down'} {abs(d4):.1f} over 4 weeks" if abs(d4) >= 0.05 else ", flat over 4 weeks")
+    nod = f" ({c['nodata']} without live data)" if c["nodata"] else ""
+    return (f"{c['favorable']} favorable, {c['neutral']} neutral and {c['unfavorable']} unfavorable macro areas{nod}. "
+            f"Usable risk budget {hd['scaled']:.0f} of 100 (base {hd['base']:.0f}, {own}){move}. Regime {hd['regime']} for {hd['regime_weeks']} weeks. "
+            f"{n_changes} state change{'' if n_changes == 1 else 's'} this week. Data as of {hd['as_of']}.")
+
+
+KIND_WORD = {"module": "macro area", "series": "input", "sector": "sector", "industry": "industry", "market": "market line", "cluster": "cluster"}
+
+
+def _transition(e: dict, then: str, now: str, when: str, v_then, v_now) -> dict:
+    up = STATE_RANK.get(now, 1) > STATE_RANK.get(then, 1)
+    nums = "" if v_then is None or v_now is None else f" ({v_then:.0f} → {v_now:.0f})"
+    return dict(kind="flip", up=up, link=e["id"], text=f"{e.get('disp') or e['label']} ({KIND_WORD.get(e['kind'], e['kind'])}): "
+                                                      f"{STATE_LABEL[then]} → {STATE_LABEL[now]}{nums}, week of {when}")
+
+
 def what_changed(headline: dict, ents: list[dict]) -> list[dict]:
-    """Items for the 'what changed' list, most important first: regime, state flips, biggest 1-week moves."""
+    """State transitions first (regime, macro areas, inputs, sectors, clusters), then crossings within 4 weeks, then the biggest one-week moves."""
     items = []
     rl, dates = headline["regime_labels"], headline["regime_dates"]
     if len(rl) > 1 and rl[-1] != rl[-2]:
-        items.append(dict(kind="flip", link="t-d-regime", text=f"Regime changed from {rl[-2]} to {rl[-1]} (week of {dates[-1]})."))
-    b1 = headline["base_vals"]
-    for e in ents:
-        if e["kind"] == "series" and not e["live"]:
-            continue
-        if e["state_prev"] != e["state"] and "nodata" not in (e["state"], e["state_prev"]):
-            items.append(dict(kind="flip", link=e["id"], text=f"{e['label']} ({e['kind']}) moved from {STATE_LABEL[e['state_prev']].lower()} "
-                                                              f"to {STATE_LABEL[e['state']].lower()} (score {e['score_txt'] if e.get('score_txt') else format(e['score'], '.0f')}"
-                                                              + (f", {e['d1']:+.1f} in a week" if e["d1"] is not None else "") + ")."))
-    moves = [e for e in ents if e["d1"] is not None and e["live"] and e["kind"] != "series"] \
-        + [e for e in ents if e["d1"] is not None and e["live"] and e["kind"] == "series"]
-    moves = sorted(moves, key=lambda e: -abs(e["d1"]))[:5]
-    flipped = {i["link"] for i in items}
-    for e in moves:
-        if abs(e["d1"]) < 3 or e["id"] in flipped:
-            continue
-        items.append(dict(kind="move", link=e["id"], text=f"{e['label']} ({e['kind']}) {e['d1']:+.1f} in one week, now {e['score']:.0f} ({STATE_LABEL[e['state']].lower()})."))
-    if len(b1) > 1:
-        d = b1[-1] - b1[-2]
-        items.append(dict(kind="move", link="t-d-budget", text=f"Base risk budget {d:+.1f} in one week, now {b1[-1]:.1f}."))
-    # state flips over 4 weeks that did not flip last week
+        items.append(dict(kind="flip", up=True, link="t-d-regime", text=f"Regime: {rl[-2]} → {rl[-1]}, week of {dates[-1]}"))
+    order = {"module": 0, "series": 1, "cluster": 2, "sector": 3, "industry": 3, "market": 4}
+    flips = [e for e in ents if e["state_prev"] != e["state"] and "nodata" not in (e["state"], e["state_prev"]) and not (e["kind"] == "series" and not e["live"])]
+    for e in sorted(flips, key=lambda e: (order.get(e["kind"], 9), e["label"])):
+        items.append(_transition(e, e["state_prev"], e["state"], e["as_of"], e.get("v1"), e["score"] if e["kind"] in ("module", "series") else None))
     seen = {i["link"] for i in items}
     for e in ents:
-        if e["kind"] == "series" and not e["live"]:
+        if e["id"] in seen or (e["kind"] == "series" and not e["live"]):
             continue
-        if e["id"] not in seen and e["state_4w"] != e["state"] and "nodata" not in (e["state"], e["state_4w"]):
-            items.append(dict(kind="flip4", link=e["id"], text=f"{e['label']} ({e['kind']}) was {STATE_LABEL[e['state_4w']].lower()} 4 weeks ago, now {STATE_LABEL[e['state']].lower()}."))
+        if e["state_4w"] and e["state_4w"] != e["state"] and "nodata" not in (e["state"], e["state_4w"]):
+            d = _transition(e, e["state_4w"], e["state"], "4 weeks ago", e.get("v4"), e["score"] if e["kind"] in ("module", "series") else None)
+            d["kind"] = "flip4"
+            d["text"] = d["text"].replace("week of 4 weeks ago", "within the last 4 weeks")
+            items.append(d)
+    moves = sorted([e for e in ents if e.get("d1") is not None and e["live"]], key=lambda e: -abs(e["d1"]))
+    seen = {i["link"] for i in items}
+    for e in [m for m in moves if m["id"] not in seen and abs(m["d1"]) >= 5][:4]:
+        items.append(dict(kind="move", up=e["d1"] > 0, link=e["id"], text=f"{e.get('disp') or e['label']} ({KIND_WORD.get(e['kind'], e['kind'])}): "
+                                                                         f"{e['d1']:+.1f} in one week, now {e['score']:.0f} ({STATE_LABEL[e['state']].lower()})"))
+    b1 = headline["base_vals"]
+    if len(b1) > 1 and abs(b1[-1] - b1[-2]) >= 0.05:
+        d = b1[-1] - b1[-2]
+        items.append(dict(kind="move", up=d > 0, link="t-d-budget", text=f"Base risk budget: {d:+.1f} in one week, now {b1[-1]:.1f}"))
     return items
 
 
-# ---------------------------------------------------------------- research pressure
+def changes_html(items: list[dict]) -> str:
+    if not items:
+        return '<div class="empty">No state changes and no move of 5 points or more in the latest week.</div>'
+    titles = [("flip", "State changes this week"), ("flip4", "Crossed a line within the last 4 weeks"), ("research", "Research"), ("move", "Biggest moves")]
+    out = []
+    for k, title in titles:
+        rows = [i for i in items if i["kind"] == k]
+        if rows:
+            out.append(f'<h4>{title}</h4><ul class="changes">' + "".join(
+                f'<li class="{"rs" if k == "research" else ""}"><a href="#{esc(i["link"])}"><span class="gl {"up" if i.get("up") else "dn"}">{"▲" if i.get("up") else "▼"}</span> {esc(i["text"])}</a></li>'
+                for i in rows) + "</ul>")
+    return "".join(out)
+
 
 # ---------------------------------------------------------------- SVG
 
@@ -541,7 +590,7 @@ def _runs(xs: list[float], ys: list[float | None], cls: list[str]) -> list[tuple
     return runs
 
 
-def spark_svg(ent: dict, t0: pd.Timestamp, t1: pd.Timestamp, w: int = 150, h: int = 34, label: str = "") -> str:
+def spark_svg(ent: dict, t0: pd.Timestamp, t1: pd.Timestamp, w: int = 150, h: int = 34, label: str = "", maxpts: int = 130) -> str:
     span = max((t1 - t0).days, 1)
     xs = [2 + (w - 4) * (pd.Timestamp(d) - t0).days / span for d in ent["dates"]]
     ys = [None if v is None else 2 + (h - 4) * (1 - v / 100.0) for v in ent.get("spark_vals", ent["scores"])]
@@ -549,7 +598,7 @@ def spark_svg(ent: dict, t0: pd.Timestamp, t1: pd.Timestamp, w: int = 150, h: in
     for lvl in (() if ent.get("spark_vals") else (FAVORABLE, UNFAVORABLE)):
         y = 2 + (h - 4) * (1 - lvl / 100.0)
         parts.append(f'<line class="band" x1="2" x2="{w - 2}" y1="{y:.1f}" y2="{y:.1f}"/>')
-    ix = thin(ent["classes"], 130)
+    ix = thin(ent["classes"], maxpts)
     for cls, pts in _runs([xs[i] for i in ix], [ys[i] for i in ix], [ent["classes"][i] for i in ix]):
         if len(pts) > 1:
             parts.append(f'<polyline class="ln-{cls}" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}"/>')
@@ -678,6 +727,26 @@ def dir_cell(e: dict, h: int) -> str:
     return f'<span class="dir dir-{dr}"><b>{DIR_ARROW[dr]} {fnum(d, 1, True)}</b><small>{DIR_LABEL[dr]}</small></span>'
 
 
+def bullet_svg(e: dict, w: int = 132, h: int = 16) -> str:
+    """Bullet bar on the shared 0-100 scale: bar = score now, tick = 4 weeks ago, small square = 13 weeks ago; background in
+    three steps of one hue (darkest 0-40, lightest 60-100). Not drawn for rows without a 0-100 score (sectors)."""
+    if e["kind"] not in ("module", "series") or isnan(e["score"]):
+        return ""
+    x = lambda v: 1 + (w - 2) * min(max(v, 0.0), 100.0) / 100.0
+    o = [f'<svg class="bullet" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="score {e["score"]:.0f} on 0 to 100, '
+         f'4 weeks ago {fnum(e["v4"], 0)}, 13 weeks ago {fnum(e["v13"], 0)}">',
+         f'<rect x="{x(0):.1f}" y="2" width="{x(UNFAVORABLE) - x(0):.1f}" height="{h - 4}" fill="#b3c0cf"/>',
+         f'<rect x="{x(UNFAVORABLE):.1f}" y="2" width="{x(FAVORABLE) - x(UNFAVORABLE):.1f}" height="{h - 4}" fill="#d0d9e3"/>',
+         f'<rect x="{x(FAVORABLE):.1f}" y="2" width="{x(100) - x(FAVORABLE):.1f}" height="{h - 4}" fill="#e7ecf2"/>',
+         f'<rect x="{x(0):.1f}" y="{h / 2 - 2.5:.1f}" width="{x(e["score"]) - x(0):.1f}" height="5" fill="{"#1f2933" if e["live"] else "#9aa4b0"}"/>']
+    if e.get("v4") is not None:
+        o.append(f'<line x1="{x(e["v4"]):.1f}" x2="{x(e["v4"]):.1f}" y1="1" y2="{h - 1}" stroke="#7a3d08" stroke-width="2"><title>4 weeks ago: {e["v4"]:.0f}</title></line>')
+    if e.get("v13") is not None:
+        o.append(f'<rect x="{x(e["v13"]) - 2.5:.1f}" y="{h / 2 - 2.5:.1f}" width="5" height="5" fill="#fff" stroke="#7a3d08" stroke-width="1.3"><title>13 weeks ago: {e["v13"]:.0f}</title></rect>')
+    o.append("</svg>")
+    return "".join(o)
+
+
 def entity_row(e: dict, t0, t1, *, summary: bool = False) -> str:
     flags = "".join(f'<span class="flag">{esc(f)}</span>' for f in e["flags"])
     hist = "".join(f'<span class="hflag">{esc(x)}</span>' for x in e["extra"].get("hist_flags", []))
@@ -697,12 +766,12 @@ def entity_row(e: dict, t0, t1, *, summary: bool = False) -> str:
         sub = f'<div class="sub">{esc(e["note"])}</div>'
     lo = e["last_obs"]
     obs = f'<span class="obs" title="{"date of the oldest input observation" if e["kind"] == "module" else "date of the last observation"}">{"oldest " if e["kind"] == "module" else ""}{esc(lo)}</span>' if lo else '<span class="obs na">n/a</span>'
-    nm = f'<a href="#{esc(e["id"])}">{esc(e["label"])}</a>'
+    nm = f'<a href="#{esc(e["id"])}" title="{esc(e["label"])}">{esc(e.get("disp") or e["label"])}</a>'
     score_note = ""
     if e["state"] == "nodata" and e["score"] is not None and not isnan(e["score"]):
         score_note = f'<span class="sc ghost" title="seed value, not live">seed {e["score"]:.0f}</span>'
     chip = mkr.chip_html(e.get("cons"))
-    cells = (f'<div class="c-name">{nm}{sub}{chip}</div><div class="c-state">{pill(e["state"], e["score"] if e["state"] != "nodata" else None, e.get("score_txt") if e["state"] != "nodata" else None)}{score_note}</div>'
+    cells = (f'<div class="c-name">{nm}{sub}{chip}</div><div class="c-state">{pill(e["state"], e["score"] if e["state"] != "nodata" else None, e.get("score_txt") if e["state"] != "nodata" else None)}{score_note}{bullet_svg(e)}</div>'
              f'<div class="c-d4" data-l="4 weeks">{dir_cell(e, 4)}</div><div class="c-d13" data-l="13 weeks">{dir_cell(e, 13)}</div>'
              f'<div class="c-spark">{spark_svg(e, t0, t1)}</div><div class="c-obs" data-l="Last obs">{obs}</div><div class="c-flags">{flags}{hist}</div>')
     cls = "row row-" + e["kind"] + (" summ" if summary else "") + (f' alert al-{e["cons"]["aligned"]}' if mkr.is_alert(e.get("cons")) else "")
@@ -816,6 +885,7 @@ LEGEND = f"""<ul>
 <li>Colour is never the only signal: every state has a word. Colour never stands alone (decision DD-02): blue, grey and brown always come with a word.</li></ul>"""
 
 
+STATE_RANK = {"unfavorable": 0, "neutral": 1, "favorable": 2}
 SECTOR_RANK = {"unfavorable": 0, "neutral": 1, "favorable": 2}
 SECTOR_GROUPS = [("cluster", "Portfolio clusters (mean score of their sectors)"), ("market_index", "Market indices (not in any cluster)"), ("market_commodity", "Market commodities (not in any cluster)"), ("us_sector", "US sectors (relative to the S&P 500)"), ("us_industry", "US industries (relative to the S&P 500)"),
                  ("eu_sector", "European sectors (relative to the STOXX Europe 600)"), ("crypto_asset", "Crypto assets (relative to the S&P 500)")]
@@ -947,6 +1017,161 @@ def _cluster_entities(ch: pd.DataFrame) -> list[dict]:
     return out
 
 
+def cluster_names() -> dict[str, str]:
+    try:
+        from ipos.sectors.config import load_holdings
+        return {k: v["display_name"] for k, v in load_holdings().items()}
+    except Exception:  # noqa: BLE001 - the mapping is optional; ids are then title-cased
+        return {}
+
+
+def tint(score: float | None, alpha: str = "55") -> str:
+    """Cell background on one shared diverging scale (sector score -4..+4 -> the dashboard's brown/slate/blue)."""
+    return "" if score is None or isnan(score) else f"background:{mkr.color(50 + 12.5 * max(-4.0, min(4.0, float(score))))}{alpha}"
+
+
+def pctl_bar(v) -> str:
+    if v is None or isnan(v):
+        return '<span class="na">n/a</span>'
+    return (f'<span class="pb" title="relative-strength percentile over 3 years"><svg width="54" height="8" viewBox="0 0 54 8"><rect width="54" height="8" fill="#e7ecf2"/>'
+            f'<rect width="{54 * v / 100:.1f}" height="8" fill="#5b6674"/></svg> {v:.0f}</span>')
+
+
+def heat_row(e: dict, t0, t1, *, head: bool = False) -> str:
+    chip = mkr.chip_html(e.get("cons"))
+    alert = f' alert al-{e["cons"]["aligned"]}' if mkr.is_alert(e.get("cons")) else ""
+    pct = e["extra"].get("rs_pctl")
+    nm = f'<a href="#{esc(e["id"])}" title="{esc(e["label"])}">{esc(e.get("disp") or e["label"])}</a>'
+    sub = "" if head else f'<div class="sub">{esc(e["label"])} · relative strength vs {esc(e["extra"].get("benchmark", ""))}: {esc(e["extra"].get("direction", ""))} (8 weeks)</div>'
+    return (f'<div class="hrow{" hcl" if head else ""}{alert}"><div class="c-name">{nm}{sub}{chip}</div>'
+            f'<div class="c-state" style="{tint(e["score"])}">{pill(e["state"], None, e.get("score_txt") if e["state"] != "nodata" else None)}</div>'
+            f'<div class="c-d4" data-l="vs 4 weeks ago">{dir_cell(e, 4)}</div><div class="c-d13" data-l="vs 13 weeks ago">{dir_cell(e, 13)}</div>'
+            f'<div class="c-pct" data-l="RS percentile">{"" if head else pctl_bar(pct)}</div>'
+            f'<div class="c-spark">{spark_svg(e, t0, t1, w=96, h=22, maxpts=70) if not head else ""}</div></div>')
+
+
+def sector_heat_html(ents: list[dict], note: str, t0, t1) -> str:
+    """Heat table: rows = sectors and industries grouped under the portfolio clusters (a sector in two clusters appears under both),
+    columns = state (tinted on one diverging scale), 4 and 13 week direction, relative-strength percentile and line."""
+    if not ents:
+        return f'<div class="empty">{esc(note or SECTOR_NOT_BUILT)}</div>'
+    clusters = [e for e in ents if e["kind"] == "cluster"]
+    lines = [e for e in ents if e["kind"] in ("sector", "industry")]
+    markets = [e for e in ents if e["kind"] == "market"]
+    hdr = ('<div class="hrow hd"><div>Group, sector or industry</div><div>State today (score)</div><div>vs 4 weeks ago</div><div>vs 13 weeks ago</div>'
+           '<div>RS percentile</div><div>Relative strength, full history</div></div>')
+    blocks = []
+    used = set()
+    key = lambda e: (-STATE_RANK.get(e["state"], 1), -(e["score"] if not isnan(e["score"]) else 0), e["label"])
+    for c in sorted(clusters, key=lambda e: e["label"]):
+        rows = sorted([e for e in lines if c["label"] in [x.strip() for x in e["extra"]["clusters"].split(",")]], key=key)
+        used.update(e["id"] for e in rows)
+        n = {s: sum(1 for e in rows if e["state"] == s) for s in STATE_RANK}
+        blocks.append(f'<details class="mod grp" open><summary>{heat_row(c, t0, t1, head=True)}</summary>'
+                      f'<div class="sub gsum">{n["favorable"]} of {len(rows)} sectors favorable, {n["unfavorable"]} unfavorable</div>'
+                      + "".join(heat_row(e, t0, t1) for e in rows) + "</details>")
+    rest = sorted([e for e in lines if e["id"] not in used], key=key)
+    if rest:
+        blocks.append('<details class="mod grp"><summary><div class="grp-head"><b>Not in a portfolio cluster</b> '
+                      f'<span class="sub">{len(rest)} sectors and industries</span></div></summary>' + "".join(heat_row(e, t0, t1) for e in rest) + "</details>")
+    if markets:
+        blocks.append('<details class="mod grp"><summary><div class="grp-head"><b>Market lines</b> <span class="sub">price lines outside any cluster</span></div></summary>'
+                      + "".join(heat_row(e, t0, t1) for e in sorted(markets, key=key)) + "</details>")
+    newest = max(e["as_of"] for e in ents)
+    return (f'<p class="lead">Weekly rule of the sector layer on price data: each line is scored against its benchmark (S&P 500 for US lines, STOXX Europe 600 for European lines) '
+            f'from -4 to +4; favorable from +2, unfavorable from -2; a cluster is favorable from +1 and unfavorable from -1 (mean of its sectors). Data as of {esc(newest)}. '
+            f'Information only; it never enters the macro scores or the risk budget. Cell colour: one diverging scale, always with the word.</p>'
+            f'{rotation_html(clusters)}<div class="table">{hdr}{"".join(blocks)}</div>')
+
+
+QUADRANT = {(True, True): "Leading", (True, False): "Weakening", (False, False): "Lagging", (False, True): "Improving"}
+
+
+def rotation_points(e: dict, trail: int = 6, lag: int = 4) -> list[tuple[float, float]]:
+    """(level, change over ``lag`` weeks) for the last ``trail`` weeks of one cluster; level = mean sector score."""
+    s = [v for v in e["scores"] if v is not None]
+    pts = []
+    for i in range(max(lag, len(s) - trail), len(s)):
+        pts.append((s[i], s[i] - s[i - lag]))
+    return pts
+
+
+def rotation_html(clusters: list[dict], trail: int = 6) -> str:
+    """Rotation plot of the portfolio clusters: level (x) against 4-week change (y), short trail, quadrant words, ranking table."""
+    pts = {c["label"]: rotation_points(c, trail) for c in clusters}
+    pts = {k: v for k, v in pts.items() if v}
+    if not pts:
+        return ""
+    w, h, ml, mr, mt, mb = 520, 340, 46, 14, 14, 36
+    xs = [x for v in pts.values() for x, _ in v] + [0.0]
+    ys = [y for v in pts.values() for _, y in v] + [0.0]
+    xm = max(1.5, max(abs(v) for v in xs) + 0.3)
+    ym = max(1.0, max(abs(v) for v in ys) + 0.3)
+    X = lambda v: ml + (w - ml - mr) * (v + xm) / (2 * xm)
+    Y = lambda v: mt + (h - mt - mb) * (1 - (v + ym) / (2 * ym))
+    o = [f'<svg class="chart rot" viewBox="0 0 {w} {h}" role="img" aria-label="cluster rotation: level against 4-week change">',
+         f'<line class="hl" x1="{X(0):.1f}" x2="{X(0):.1f}" y1="{mt}" y2="{h - mb}"/><line class="hl" x1="{ml}" x2="{w - mr}" y1="{Y(0):.1f}" y2="{Y(0):.1f}"/>']
+    for (right, up), word in QUADRANT.items():
+        o.append(f'<text class="axl q" x="{(X(0) + 8) if right else (ml + 4):.1f}" y="{(mt + 12) if up else (h - mb - 6):.1f}">{word}</text>')
+    o.append(f'<text class="axl" x="{(ml + w - mr) / 2:.1f}" y="{h - 8}" text-anchor="middle">level: mean sector score of the cluster (centre 0 = neutral; each sector vs its benchmark)</text>')
+    o.append(f'<text class="axl" transform="translate(11 {(mt + h - mb) / 2:.1f}) rotate(-90)" text-anchor="middle">change over 4 weeks</text>')
+    rank = []
+    for c in clusters:
+        p = pts.get(c["label"])
+        if not p:
+            continue
+        col = {"favorable": "#1f5a96", "unfavorable": "#9a4a0a"}.get(c["state"], "#5b6674")
+        o.append(f'<polyline fill="none" stroke="{col}" stroke-width="1.4" opacity=".55" points="{" ".join(f"{X(a):.1f},{Y(b):.1f}" for a, b in p)}"/>')
+        for a, b in p[:-1]:
+            o.append(f'<circle cx="{X(a):.1f}" cy="{Y(b):.1f}" r="2.2" fill="{col}" opacity=".45"/>')
+        a, b = p[-1]
+        o.append(f'<a href="#{esc(c["id"])}"><circle cx="{X(a):.1f}" cy="{Y(b):.1f}" r="6" fill="{col}" stroke="#fff" stroke-width="1.4"><title>{esc(c.get("disp") or c["label"])}: '
+                 f'level {a:+.1f}, 4-week change {b:+.1f}, {STATE_LABEL[c["state"]]}</title></circle>'
+                 f'<text class="axl" x="{X(a) + 8:.1f}" y="{Y(b) + 3:.1f}">{esc((c.get("disp") or c["label"]).split(",")[0].split(" &")[0])}</text></a>')
+        rank.append((a, b, c))
+    o.append("</svg>")
+    rows = "".join(f'<tr><td><a href="#{esc(c["id"])}">{esc(c.get("disp") or c["label"])}</a></td><td>{QUADRANT[(a > 0, b > 0)]}</td><td>{a:+.1f}</td><td>{b:+.1f}</td>'
+                   f'<td>{pill(c["state"])}</td></tr>' for a, b, c in sorted(rank, key=lambda r: -r[0]))
+    return (f'<div class="rotwrap"><div>{"".join(o)}<p class="legend-line">Dot = now, small dots = the previous {trail - 1} weeks. Benchmark: each sector is scored against the S&P 500 '
+            f'(US lines) or the STOXX Europe 600 (European lines); the chart centre is 0, a neutral cluster with no change. Quadrant words describe position only; they are not trade signals.</p></div>'
+            f'<table class="rp rank"><thead><tr><th>Cluster</th><th>Quadrant</th><th>Level</th><th>4-week change</th><th>State</th></tr></thead><tbody>{rows}</tbody></table></div>')
+
+
+def _name_tokens(s: str) -> set[str]:
+    return {w for w in re.sub(r"[^a-z0-9 ]", " ", s.lower()).split() if len(w) >= 4}
+
+
+def holdings_html(mk: dict | None, clusters: list[dict], today: dt.date) -> str:
+    """Held instruments (the portfolio mapping) joined to the price-trend state of their cluster and to the research on that name."""
+    try:
+        from ipos.sectors.config import load_holdings
+        hold = load_holdings()
+    except Exception as exc:  # noqa: BLE001
+        return f'<div class="empty">Holdings mapping not readable: {esc(exc)}</div>'
+    by_cluster = {c["label"]: c for c in clusters}
+    as_of = ((mk or {}).get("holdings") or {}).get("as_of")
+    age = (today - dt.date.fromisoformat(as_of)).days if as_of else None
+    banner = ("" if age is None else
+              f'<p class="{"warn" if age > 14 else "note"}">Holdings: broker export of {esc(as_of)}, {age} days old'
+              + ("; positions may have changed since." if age > 14 else ".") + "</p>")
+    stocks = [m for m in (mk["markers"] if mk else []) if m["kind"] == "stock" and not m.get("derived")]
+    rows = []
+    for cid, h in sorted(hold.items()):
+        c = by_cluster.get(cid)
+        cs = (f'{pill(c["state"])} <span class="dir dir-{c["extra"]["direction"]}">{esc(c["extra"]["direction"])}</span>' if c else '<span class="na">cluster not in the sector table</span>')
+        rows.append(f'<div class="hrow hcl hold"><div class="c-name"><b>{esc(c.get("disp") if c else h["display_name"])}</b></div><div class="c-state">{cs}</div></div>')
+        for name in h["names"]:
+            tok = _name_tokens(name)
+            ms = [m for m in stocks if _name_tokens(m["label"]) & tok]
+            cons = mkr.consensus(ms) if ms else None
+            chip = mkr.chip_html(cons) if cons else '<span class="na">no research on this name</span>'
+            rows.append(f'<div class="hrow hold"><div class="c-name">{esc(name)}</div>'
+                        f'<div class="c-spark">{chip}</div></div>')
+    return (f'{banner}<p class="lead">Each held name sits in one portfolio cluster; the pill is the price trend of that cluster (same rule as the sector table). '
+            f'Research chips match on the name; one document is one voice. Information only: no order wording, the owner trades by hand.</p>'
+            f'<div class="table">{"".join(rows)}</div>')
+
+
 def sectors_html(ents: list[dict], note: str, t0, t1) -> str:
     if not ents:
         return f'<div class="empty">{esc(note or SECTOR_NOT_BUILT)}</div>'
@@ -1063,6 +1288,14 @@ CSS_SECTION = """
 .tr .strip{display:block;margin-top:5px;max-width:100%;border-radius:3px}.tr .r-trendy{fill:#7aa9d2}.tr .r-choppy{fill:#b6bdc7}.tr .r-uncertain{fill:#d9a066}
 .tr .detail{border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin:10px 0;background:#fff}.tr .detail:target{outline:2px solid var(--fav)}
 .tr .detail dl{display:grid;grid-template-columns:140px 1fr;gap:2px 12px;font-size:12.5px;margin:4px 0 8px}.tr .detail dt{color:var(--mut)}.tr .detail dd{margin:0}.tr .detail small{color:var(--mut);font-weight:400}.tr .back{margin:6px 0 0;font-size:12px}
+.tr .verdict{margin:6px 0;padding:8px 12px;border:1px solid var(--line);border-left:6px solid var(--neu);border-radius:4px;font-size:14px;background:#fff}
+.tr .bullet{display:block;margin-top:4px}.tr .gl.up{color:var(--fav)}.tr .gl.dn{color:var(--unf)}.tr ul.changes{margin:2px 0 6px}
+.tr .hrow{display:grid;grid-template-columns:minmax(190px,2fr) 130px 100px 100px 90px 110px;gap:8px;align-items:center;padding:5px 10px;border-top:1px solid var(--line)}
+.tr .hrow.hd{border-top:0;background:var(--nod-bg);font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+.tr .hrow.hcl{background:#f6f8fa;font-weight:600}.tr .hrow.hcl .c-name{font-weight:600}.tr .hrow.alert.al-unfavorable{box-shadow:inset 4px 0 0 var(--unf)}.tr .hrow.alert.al-favorable{box-shadow:inset 4px 0 0 var(--fav)}
+.tr .hold .c-spark{grid-column:2/-1}.tr .gsum{padding:2px 10px}.tr .pb svg{vertical-align:middle}
+.tr .rotwrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin:8px 0}.tr .rotwrap>div{flex:1 1 440px}.tr .rotwrap table{flex:1 1 320px;width:auto}
+.tr .chart.rot .q{font-size:11px;fill:#8a94a0;font-weight:600}.tr .cstrip{vertical-align:middle;margin-right:3px}
 .tr .empty{border:1px dashed var(--nod);border-radius:4px;padding:10px 12px;color:var(--mut)}
 .tr ul.changes{border:1px solid var(--line);border-radius:4px;margin:0;padding:4px 12px 4px 28px}.tr ul.changes li{margin:4px 0}.tr li.rs a{font-weight:600}
 .tr table.rp{border-collapse:collapse;width:100%;border:1px solid var(--line);font-size:12px}.tr .rp th,.tr .rp td{padding:4px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}.tr .rp th{background:var(--nod-bg);color:var(--mut);font-size:11px;text-transform:uppercase}
@@ -1070,6 +1303,7 @@ CSS_SECTION = """
 .tr .legend ul{margin:4px 0;padding-left:20px}.tr .legend li{margin:3px 0}
 .tr details.fold>summary{cursor:pointer;font-weight:600;margin:12px 0 4px}
 @media (max-width:820px){
+ .tr .hrow{grid-template-columns:1.2fr 1fr 1fr;gap:4px 8px}.tr .hrow.hd{display:none}.tr .hrow .c-name{grid-column:1/-1}.tr .hrow .c-spark{grid-column:1/-1}
  .tr .row{grid-template-columns:1.4fr 1fr 1fr;gap:5px 10px}.tr .row.hd{display:none}.tr .row .c-name{grid-column:1/-1}.tr .row .c-spark{grid-column:1/3}.tr .row .c-obs{grid-column:3}.tr .row .c-flags{grid-column:1/-1}
  .tr .row-series{padding-left:12px}.tr .c-d4:before,.tr .c-d13:before,.tr .c-obs:before{content:attr(data-l);display:block;font-size:10px;color:var(--mut);text-transform:uppercase}
  .tr .detail dl{grid-template-columns:1fr}.tr .detail dt{margin-top:3px}}
@@ -1111,6 +1345,7 @@ def build_section(frames: dict, wh: dict, raw: dict[str, pd.Series], mk: dict | 
     mods, series = build_entities(frames, wh, origins)
     hd = build_headline(frames, mods, series, origins)
     ents = mods + series + sector_ents
+    finalize_labels(ents, cluster_names())
     attach_markers(ents, mk)
     hd["sector_counts"] = (dict(n=len([e for e in sector_ents if e["kind"] != "cluster"]),
                                 **{s: sum(1 for e in sector_ents if e["kind"] != "cluster" and e["state"] == s) for s in SECTOR_RANK})
@@ -1142,11 +1377,13 @@ def build_section(frames: dict, wh: dict, raw: dict[str, pd.Series], mk: dict | 
     macro = f'<div class="table">{hdr}{"".join(macro_rows)}</div>'
 
     chg = what_changed(hd, ents)
-    alerts = [dict(kind="research", link=e["id"], text=f"{e['cons']['sources']} research sources aligned {e['cons']['aligned']} on {e['label']} "
-                                                       f"({e['cons']['n']} markers, mean {e['cons']['mean']:.0f})") for e in ents if mkr.is_alert(e.get("cons"))]
-    chg = alerts + chg
-    chg_html = ('<ul class="changes">' + "".join(f'<li class="{"rs" if i["kind"] == "research" else ""}"><a href="#{esc(i["link"])}">{esc(i["text"])}</a></li>' for i in chg) + "</ul>") if chg else \
-        '<div class="empty">No state flips and no move of 3 points or more in the latest week.</div>'
+    alerts = [dict(kind="research", up=e["cons"]["aligned"] == "favorable", link=e["id"],
+                   text=f"{e['cons']['sources']} research sources aligned {e['cons']['aligned']} on {e.get('disp') or e['label']} "
+                        f"(median {e['cons']['median']:.0f}, spread {e['cons']['spread']:.0f})") for e in ents if mkr.is_alert(e.get("cons"))]
+    chg = chg + alerts
+    chg_html = changes_html(chg)
+    verdict = verdict_text(hd, sum(1 for i in chg if i["kind"] == "flip"))
+    clusters = [e for e in sector_ents if e["kind"] == "cluster"]
 
     ids = {}
     for e in ents:
@@ -1181,14 +1418,16 @@ def build_section(frames: dict, wh: dict, raw: dict[str, pd.Series], mk: dict | 
     n_bf = sum(1 for v in origins.values() if v == "backfill")
     foot = (f'<p class="lead">History {esc(_wk(t0))} to {esc(_wk(t1))}: {n_live_weeks} live weekly rows, {n_bf} backfilled weeks. '
             f'Source: {esc(frames.get("source", "history"))}. Code computes every number; this panel only draws them.</p>')
-    body = (f'{banner_html}<div class="tr">{headline_html(hd, t0, t1)}'
-            f'<h3 id="t-macro">Macro forces</h3><p class="lead">One row per module; click a row for its inputs, a name for its chart, source and date.</p>{macro}'
-            f'<h3 id="t-sectors">Sectors, industries and portfolio clusters</h3>{sectors_html(sector_ents, sector_note, t0, t1)}'
-            f'<h3 id="t-research">Where research is</h3>{where}'
+    body = (f'{banner_html}<div class="tr"><p class="verdict" id="t-summary"><b>Verdict.</b> {esc(verdict)}</p>{headline_html(hd, t0, t1)}'
             f'<h3 id="t-changed">What changed this week</h3>{chg_html}'
+            f'<h3 id="t-macro">Macro areas</h3><p class="lead">One row per macro area; the bar shows the score now on 0 to 100 with a tick for 4 weeks ago and a square for 13 weeks ago '
+            f'(darker background = weaker range). Click a row for its inputs, a name for its chart, source and date.</p>{macro}'
+            f'<h3 id="t-sectors">Sectors, industries and portfolio clusters</h3>{sector_heat_html(sector_ents, sector_note, t0, t1)}'
+            f'<h3 id="t-research">Where research is</h3>{where}{mkr.scorecard_html(mk)}'
+            f'<h3 id="t-holdings">Holdings, their cluster and the research on them</h3>{holdings_html(mk, clusters, today)}'
             f'<details class="fold"><summary>Rules and legend</summary><div class="legend">{LEGEND}</div></details>'
             f'<details class="fold" id="t-details"><summary>Details: chart, source and date for every row</summary>{"".join(dets)}</details>{foot}</div>')
-    return dict(css=CSS_SECTION, js=JS_SECTION, body=body, data_date=hd["as_of"], how=HOW_SECTION, as_of=hd["as_of"])
+    return dict(css=CSS_SECTION, js=JS_SECTION, body=body, data_date=hd["as_of"], how=HOW_SECTION, as_of=hd["as_of"], source=frames.get("source", "history"))
 
 
 HOW_SECTION = ("Each row is one force (macro module, sector, industry, portfolio cluster) with its state in words (Favorable / Neutral / Unfavorable), "

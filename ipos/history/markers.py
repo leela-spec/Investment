@@ -80,7 +80,7 @@ def normalise(raw: dict, base_dir: Path | None = None, repo: Path | None = None)
             strength=m.get("strength"), reason=str(m.get("score_reason") or ""), outcome=str(oc.get("label") or "pending"),
             outcome_reason=str(oc.get("reason") or ""), url=_link(m, base_dir, repo), htype=m.get("highlight_type"),
             event_date=m.get("event_date"), affects=m.get("affects") or [], derived=False,
-            stock_group=m.get("stock_group"), ticker=m.get("ticker")))
+            stock_group=m.get("stock_group"), ticker=m.get("ticker"), source_id=m.get("source_id")))
     # a dated event has no line of its own: draw it at its event date on every line it touches (marked "derived": not counted, no consensus)
     for m in [x for x in out if x["kind"] == "event" and x["event_date"]]:
         for a in m["affects"]:
@@ -88,7 +88,7 @@ def normalise(raw: dict, base_dir: Path | None = None, repo: Path | None = None)
                 out.append(dict(m, id=f'{m["id"]}>{a["id"]}', kind=str(a["kind"]), tid=str(a["id"]), label=str(a["id"]), date=str(m["event_date"])[:10],
                                 hollow=False, derived=True, claim=f'Event on {m["event_date"]} ({m["label"]}): {m["claim"]}'))
     cons = {(c["target_kind"], c["target_id"]): c for c in raw.get("consensus", []) or []}
-    return dict(markers=out, consensus=cons, generated=raw.get("generated_at"), as_of=raw.get("as_of"), counts=raw.get("counts") or {}, holdings=raw.get("holdings") or {},
+    return dict(markers=out, consensus=cons, generated=raw.get("generated_at"), as_of=raw.get("as_of"), counts=raw.get("counts") or {}, outcome_summary=raw.get("outcome_summary") or {}, holdings=raw.get("holdings") or {},
                 by_target={})
 
 
@@ -108,19 +108,42 @@ def for_target(mk: dict | None, ids: set[str], kinds: set[str]) -> list[dict]:
     return [m for m in mk["markers"] if m["tid"] in ids and m["kind"] in kinds]
 
 
+def _median(vals: list[float]) -> float:
+    s = sorted(vals)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+def voices_of(markers: list[dict]) -> list[dict]:
+    """One voice per source document: the mean score of its active markers on this target (a document that says the same
+    thing ten times is still one voice)."""
+    by: dict[str, list[dict]] = {}
+    for m in markers:
+        if m["status"] != "expired" and not m.get("derived"):
+            by.setdefault(m.get("source_id") or m.get("record") or m.get("source", ""), []).append(m)
+    return [dict(source_id=k, source_title=ms[0].get("source", ""), n_markers=len(ms), score=sum(x["value"] for x in ms) / len(ms)) for k, ms in by.items()]
+
+
 def consensus(markers: list[dict], from_file: dict | None = None) -> dict | None:
-    """Chip data for one target, from ACTIVE markers only: n, sources, mean, aligned (favorable / unfavorable / mixed / none)."""
+    """Row summary from ACTIVE markers: voices (one per source document), median, spread, split, aligned.
+
+    ``aligned`` needs 2 or more voices (documents) that are all favorable or all unfavorable; one document is never a consensus."""
     act = [m for m in markers if m["status"] != "expired" and not m.get("derived")]
     if not act:
         return None
-    if from_file:
-        return dict(n=int(from_file.get("n_markers", from_file.get("n_active"))), sources=(int(from_file["n_sources"]) if from_file.get("n_sources") is not None else None), mean=float(from_file["mean"]), aligned=from_file["aligned"],
-                    outcomes={o: sum(1 for m in act if m["outcome"] == o) for o in OUTCOME_TEXT})
-    vals = [m["value"] for m in act]
-    states = {state_of_value(v) for v in vals}
-    aligned = ("unfavorable" if all(v <= UNFAVORABLE for v in vals) else "favorable" if all(v >= FAVORABLE for v in vals)
-               else "mixed") if len(act) >= 2 else "none"
-    return dict(n=len(act), sources=len({m["record"] for m in act}), mean=sum(vals) / len(vals), aligned=aligned,
+    voices = ([dict(v) for v in from_file["voices"]] if from_file and from_file.get("voices") else voices_of(markers))
+    scores = [float(v["score"]) for v in voices]
+    n_src = (int(from_file["n_sources"]) if from_file and from_file.get("n_sources") is not None else None if from_file else (len(voices) if voices else None))
+    split = {s: sum(1 for x in scores if state_of_value(x) == s) for s in ("favorable", "neutral", "unfavorable")}
+    if from_file and from_file.get("aligned") is not None:
+        aligned = from_file["aligned"]
+    else:
+        aligned = (("unfavorable" if all(x <= UNFAVORABLE for x in scores) else "favorable" if all(x >= FAVORABLE for x in scores) else "mixed")
+                   if len(scores) >= 2 else "none")
+    return dict(n=int(from_file.get("n_markers", from_file.get("n_active"))) if from_file else len(act), sources=n_src, voices=voices,
+                mean=(float(from_file["mean"]) if from_file and from_file.get("mean") is not None else (sum(scores) / len(scores) if scores else 0.0)),
+                median=_median(scores) if scores else None, spread=(max(scores) - min(scores)) if scores else None, split=split, aligned=aligned,
+                vmin=min(scores) if scores else None, vmax=max(scores) if scores else None,
                 outcomes={o: sum(1 for m in act if m["outcome"] == o) for o in OUTCOME_TEXT})
 
 
@@ -129,15 +152,42 @@ def is_alert(c: dict | None) -> bool:
     return bool(c) and c["aligned"] in ("favorable", "unfavorable") and c["sources"] is not None and c["sources"] >= 2
 
 
+def _short(title: str, n: int = 26) -> str:
+    return title if len(title) <= n else title[: n - 1].rstrip() + "…"
+
+
+def strip_svg(voices: list[dict], median: float | None, w: int = 74, h: int = 12) -> str:
+    """Dot strip 0-100 of the voices (one dot per source) with a tick at the median; bands 40/60 as in the charts."""
+    x = lambda v: 2 + (w - 4) * v / 100.0
+    o = [f'<svg class="cstrip" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="scores of the sources, 0 to 100">',
+         f'<rect x="{x(0):.1f}" y="3" width="{x(UNFAVORABLE) - x(0):.1f}" height="6" fill="#f6e4d2"/>',
+         f'<rect x="{x(FAVORABLE):.1f}" y="3" width="{x(100) - x(FAVORABLE):.1f}" height="6" fill="#dfeaf5"/>']
+    if median is not None:
+        o.append(f'<line x1="{x(median):.1f}" x2="{x(median):.1f}" y1="1" y2="{h - 1}" stroke="#1f2933" stroke-width="1.4"/>')
+    for v in voices:
+        o.append(f'<circle cx="{x(float(v["score"])):.1f}" cy="6" r="2.6" fill="{color(float(v["score"]))}" stroke="#1f2933" stroke-width=".6">'
+                 f'<title>{esc(v["source_title"])}: {float(v["score"]):.0f} ({v["n_markers"]} markers)</title></circle>')
+    o.append("</svg>")
+    return "".join(o)
+
+
 def chip_html(c: dict | None) -> str:
+    """Honest chip: one source says "1 source" and is never called consensus; two or more show n, median, spread, split and a dot strip."""
     if not c:
         return ""
-    if is_alert(c):
-        return (f'<span class="chip al-{esc(c["aligned"])}" title="active research markers on this row">'
-                f'{c["sources"]} sources aligned {esc(c["aligned"])} · {c["n"]} markers, mean {c["mean"]:.0f}</span>')
-    extra = f' · {c["aligned"]}' if c["aligned"] in ("mixed", "favorable", "unfavorable") else ""
-    return (f'<span class="chip dim" title="active research markers on this row">{c["n"]} marker{"" if c["n"] == 1 else "s"} · '
-            f'{"" if c["sources"] is None else str(c["sources"]) + (" source" if c["sources"] == 1 else " sources") + " · "}mean {c["mean"]:.0f}{extra}</span>')
+    if c["sources"] is None:  # file without n_sources: markers only
+        return f'<span class="chip dim" title="active research markers on this row">{c["n"]} marker{"" if c["n"] == 1 else "s"} · mean {c["mean"]:.0f}</span>'
+    if c["sources"] < 2:
+        title = c["voices"][0]["source_title"] if c["voices"] else ""
+        rng = "" if c["vmin"] is None else (f' · scores {c["vmin"]:.0f}' if c["vmax"] == c["vmin"] else f' · scores {c["vmin"]:.0f} to {c["vmax"]:.0f}')
+        return (f'<span class="chip dim" title="one document is one voice, not a consensus">1 source{(" (" + esc(_short(title)) + ")") if title else ""}'
+                f' · {c["n"]} marker{"" if c["n"] == 1 else "s"}{rng}</span>')
+    sp = c["split"]
+    split = f'{sp["favorable"]} favorable / {sp["neutral"]} neutral / {sp["unfavorable"]} unfavorable'
+    cls = f' al-{c["aligned"]}' if is_alert(c) else ""
+    head = f'{c["sources"]} sources aligned {esc(c["aligned"])}' if is_alert(c) else f'{c["sources"]} sources, {"mixed" if c["aligned"] == "mixed" else esc(c["aligned"])}'
+    return (f'<span class="chip{cls}" title="one voice per source document; split: {esc(split)}">{strip_svg(c["voices"], c["median"])} {head} · '
+            f'median {c["median"]:.0f} · spread {c["spread"]:.0f} · {esc(split)}</span>')
 
 
 def tooltip(m: dict) -> str:
@@ -198,7 +248,32 @@ def where_html(mk: dict | None, link_for) -> str:
                     f'<td>{c["outcomes"]["right"] if c else 0} / {c["outcomes"]["wrong"] if c else 0} / {c["outcomes"]["pending"] if c else 0}</td></tr>')
     cnt = mk.get("counts", {})
     head = (f'<p class="note">{len(real)} markers from {cnt.get("records", "?")} research records on {len(rows)} targets; file as of '
-            f'{esc(mk.get("as_of") or "?")}. Value = 0 to 100 favorable scale. Chips count active (not expired) markers; '
-            f'"aligned" needs 2 or more independent sources. Outcome column: right / wrong / pending of the active markers.</p>')
+            f'{esc(mk.get("as_of") or "?")}. Value = 0 to 100 favorable scale. A document is one voice however many markers it has: '
+            f'"1 source" is not a consensus; "aligned" needs 2 or more source documents. Outcome column: right / wrong / pending of the active markers.</p>')
     return (head + '<table class="rp"><thead><tr><th>Kind</th><th>Target</th><th>Markers</th><th>Consensus</th><th>Right / wrong / pending</th></tr></thead>'
             f'<tbody>{"".join(body)}</tbody></table>')
+
+
+def scorecard_html(mk: dict | None, min_n: int = 10) -> str:
+    """Outcome scorecard: the raw list of markers whose outcome is known, with n. No hit rate before ``min_n`` known outcomes."""
+    if not mk:
+        return ""
+    ms = [m for m in mk["markers"] if not m.get("derived")]
+    cnt = {o: sum(1 for m in ms if m["outcome"] == o) for o in OUTCOME_TEXT}
+    scored = [m for m in ms if m["outcome"] in ("right", "wrong")]
+    osum = mk.get("outcome_summary") or {}
+    nxt = osum.get("next_scoreable_on")
+    head = (f'<p class="note"><b>Outcome scorecard.</b> ' + ("Nothing has been scored yet. " if not scored else
+            f'{len(scored)} scored: {cnt["right"]} right, {cnt["wrong"]} wrong. ')
+            + f'Of {len(ms)} markers, {cnt["pending"]} are pending' + (f' (next scoreable on {esc(nxt)})' if nxt else "")
+            + f' and {cnt["not_scoreable"]} are not scoreable. ')
+    if len(scored) >= min_n:
+        head += f'Hit rate {100.0 * cnt["right"] / len(scored):.0f}% (n = {len(scored)}).</p>'
+    else:
+        head += f'Hit rate is not shown: n = {len(scored)}, it needs at least {min_n}.</p>'
+    if not scored:
+        return head
+    rows = "".join(f'<tr><td>{esc(m["date"])}</td><td>{esc(m["label"])}</td><td>{esc(OUTCOME_TEXT[m["outcome"]])}</td><td>{esc(m["claim"])}'
+                   f'<div class="sub">{esc(m["outcome_reason"])}</div></td><td>{esc(m["source"])}</td></tr>' for m in sorted(scored, key=lambda x: x["date"]))
+    return (head + '<table class="rp"><thead><tr><th>Said</th><th>Target</th><th>Outcome</th><th>Claim</th><th>Source</th></tr></thead>'
+            f"<tbody>{rows}</tbody></table>")

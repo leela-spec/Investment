@@ -21,7 +21,7 @@ from ipos.history.research import build_deny_list
 
 def build_dashboard(history_dir, out_path, db_path=None, real_dir=None):
     """Old tests run without a real-data shadow (the default folder would load the live MA-19 files)."""
-    return _build_dashboard(history_dir, out_path, db_path, real_dir, None, None)  # no markers file: the real one is not a test input
+    return _build_dashboard(history_dir, out_path, db_path, real_dir, None, None, "inline")  # no markers file: the real one is not a test input
 
 N_WEEKS = 12
 WEEKS = [d.strftime("%Y-%m-%d") for d in pd.date_range("2026-01-02", periods=N_WEEKS, freq="7D")]
@@ -438,8 +438,8 @@ def test_replay_updates_p3_titles_and_p4_lollipop(built):
     row = m[(m["module_id"] == k) & (m["as_of_date"] == WEEKS[i])].iloc[0]
     assert data["c4m"][k][i] == pytest.approx(row["change_4w"]) and data["c12m"][k][i] is None
     assert data["c4m"][k][2] is None  # no 4w change before week 4
-    assert data["p3head"]["Credit"] == "<b>Credit</b> [placeholder-only]"
-    assert data["p3head"]["FX"] == "<b>FX</b> [partly placeholder]"
+    assert data["p3head"]["Credit"] == '<b title="Credit">Credit spreads</b> [placeholder-only]'
+    assert data["p3head"]["FX"] == '<b title="FX">US dollar and FX</b> [partly placeholder]'
     js = next(x for x in html.split("<script>") if "function p3t(i)" in x)
     for needle in ("function p3t(i)", "function p4t(i)", "'annotations['+j+'].text'", "Plotly.restyle(el,{x:[[prev,now]]",
                    "p3t(i); p4t(i);", "D.mods[k][i-4]-D.base[i-4]", "D.disp_title[i]"):
@@ -601,8 +601,8 @@ def test_shadow_absent_message_and_page_unchanged(built, tmp_path):
     assert "shadow" not in _replay(html)
     assert html.count("How to read:") == 12
     missing = _build_dashboard(_write_fixture(tmp_path / "history"), tmp_path / "o.html", None,
-                               tmp_path / "does_not_exist", None, None).read_text(encoding="utf-8")
-    strip = lambda t: re.sub(r'<div id="gen-time">.*?</div>', "", t)
+                               tmp_path / "does_not_exist", None, None, "inline").read_text(encoding="utf-8")
+    strip = lambda t: re.sub(r'<a href="[^"]*">Start page</a>', "", re.sub(r'<div id="gen-time">.*?</div>', "", t))  # the start-page link depends on where the file sits
     assert strip(missing) == strip(html)
 
 
@@ -1044,3 +1044,20 @@ def test_shadow_p3_traces_use_the_shadow_purple_not_the_module_hue(shadowed):
     sh = [t for t in _traces_json(html, "fig-p3") if "real FRED data (shadow, not used)" in t.get("name", "")]
     assert sh and {t["line"]["color"] for t in sh} == {dash.SHADOW_COLORS["base"]}
     assert "Dotted purple line" in html and "(placeholder -> real)" in __import__("html").unescape(_text(html, "p1-shadow"))
+
+
+def test_v3_plotly_file_nav_plain_titles_and_run_stamp(tmp_path):
+    """v3: plotly.js is one shared file next to the page, a sticky section bar with plain names, no P-codes in titles, a run stamp and a start-page link."""
+    h = _write_fixture(tmp_path / "history")
+    out = tmp_path / "sub" / "dashboard.html"
+    _build_dashboard(h, out, None, None, None, None, "file")
+    html = out.read_text(encoding="utf-8")
+    assert (out.parent / "plotly.min.js").stat().st_size > 1_000_000
+    assert '<script id="plotlyjs" src="plotly.min.js"></script>' in html and "Plotly.newPlot" in html and len(html) < 3_000_000
+    nav = re.search(r'<nav class="stickynav".*?</nav>', html, flags=re.S).group(0)
+    for plain in ("Verdict", "What changed", "Macro areas", "Sectors", "Research", "Holdings", "Budget history"):
+        assert f">{plain}</a>" in nav
+    assert not re.search(r"<h2[^>]*>\s*P\d+ ·", html) and 'title="internal panel id P3"' in html
+    assert "(prototype)" not in html and "Slice 1" not in html
+    stamp = re.search(r'<div id="gen-time">.*?</div>', html, flags=re.S).group(0)
+    assert "Run stamp:" in stamp and "newest market week" in stamp and "Start page" in stamp

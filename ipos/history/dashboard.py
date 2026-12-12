@@ -42,6 +42,7 @@ import datetime as dt
 import html
 import json
 import math
+import os
 import subprocess
 from pathlib import Path
 
@@ -524,7 +525,7 @@ def _p3_head(m: pd.DataFrame, k: str) -> str:
     """P3 panel title head: module name and its placeholder tag (as of the latest week)."""
     lr = m[m["module_id"] == k].sort_values("as_of_date").iloc[-1]
     ph_only = bool(lr["n_live"] == 0 and lr["n_series"] > 0)
-    return f"<b>{k}</b>" + (" [placeholder-only]" if ph_only else
+    return f'<b title="{k}">{trends.MODULE_LABELS.get(k, k)}</b>' + (" [placeholder-only]" if ph_only else
                            (" [partly placeholder]" if lr["placeholder_weight_share"] > 0 else ""))
 
 
@@ -1691,8 +1692,21 @@ JS_MARKER_CLICK = r"""(function(){var el=document.getElementById('fig-p3');if(!e
 el.on('plotly_click',function(d){var p=d.points&&d.points[0];if(p&&typeof p.customdata==='string'&&p.customdata)window.open(p.customdata,'_blank');});})();"""
 
 
+NAV_LINKS = [("t-summary", "Verdict"), ("t-changed", "What changed"), ("t-macro", "Macro areas"), ("t-sectors", "Sectors"), ("t-research", "Research"),
+             ("t-holdings", "Holdings"), ("p2", "Budget history"), ("p3", "Area charts"), ("p7", "Data trust")]
+CSS_NAV = ".stickynav{position:sticky;top:0;z-index:10;background:#f6f7f9;border-bottom:1px solid #d9dee4;padding:6px 0;margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px}.stickynav a{color:#1f5a96;text-decoration:none}.stickynav a:hover{text-decoration:underline}"
+
+
+def _start_href(out: Path) -> str | None:
+    """Relative link from the page to data/exports/index.html (the start page), None when it cannot be expressed."""
+    try:
+        return os.path.relpath(REPO_ROOT / "data" / "exports" / "index.html", Path(out).resolve().parent).replace("\\", "/")
+    except ValueError:
+        return None
+
+
 def _panel(pid: str, title: str, how: str, data_date: str, body: str) -> str:
-    return (f'<section class="panel" id="{pid}"><h2>{pid.upper()} · {_esc(title)}</h2>'
+    return (f'<section class="panel" id="{pid}"><h2 title="internal panel id {pid.upper()}">{_esc(title)}</h2>'
             f'<p class="how"><b>How to read:</b> {how}</p><p class="date">Data date: {_esc(data_date)}</p>{body}</section>')
 
 
@@ -1705,7 +1719,7 @@ def _cell(cid: str, label: str, value: str, sub: str = "", color: str | None = N
 
 
 def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, shadow_db_path=None,
-                    markers_path=mkr.DEFAULT_PATH) -> Path:
+                    markers_path=mkr.DEFAULT_PATH, plotly: str = "file") -> Path:
     """Build the single-file operator dashboard. Returns ``out_path``.
 
     ``real_dir`` holds the MA-19 real-data shadow (``compare.csv``); absent -> one line "No real-data shadow found".
@@ -1741,11 +1755,11 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
     try:  # P0: the trend panel (state, direction, history, sectors, research markers); a failure is shown, never hidden
         p0 = trends.load_section(history_dir, db_path, markers_path, Path(out_path).resolve().parent)
         p0_html = _panel("p0", "What is favorable, what is not, and which way is it moving?", p0["how"], p0["data_date"], p0["body"])
-        p0_css, p0_js = p0["css"], f"<script>{p0['js']}</script>"
+        p0_css, p0_js, p0_source = p0["css"], f"<script>{p0['js']}</script>", p0["source"]
     except Exception as exc:  # noqa: BLE001 - e.g. warehouse locked by a pipeline run
         p0_html = _panel("p0", "What is favorable, what is not, and which way is it moving?", "", "n/a",
                          f'<p class="warn">Trend panel not built: {_esc(exc)}</p>')
-        p0_css, p0_js = "", ""
+        p0_css, p0_js, p0_source = "", "", "not built"
     f4 = fig_p4(d)
     p12 = rel.panel_payload({"module": m, "budget": b, "series": s}, real_frames, art_weeks)
     n_ph_mod = len(p12["excluded"])
@@ -2005,29 +2019,43 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
               f'<b>repository HEAD:</b> {_esc(_git_head())}'
               + (' · <b>built from working tree (uncommitted)</b>' if _history_dirty() else "") +
               f' · <b>manifest as_of:</b> {_esc(man.get("as_of", "n/a"))}</div>'
-              f'<div id="gen-time"><b>Generated:</b> {dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</div>'
+              f'<div id="gen-time"><b>Run stamp:</b> generated {dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")} · newest market week {_esc(last_week)} · '
+              f'research markers file generated {_esc((mk or {}).get("generated") or "n/a")} (as of {_esc((mk or {}).get("as_of") or "n/a")}) · '
+              f'trend panel source: {_esc(p0_source)}'
+              + (f' · <a href="{_esc(_start_href(Path(out_path)))}">Start page</a>' if _start_href(Path(out_path)) else "") + '</div>'
               '<div><b>Open decisions:</b> D3 bands for sound/neutral/bad (40 and 60 shown only as "D3 default, not decided"); '
               'D4 which existing tool and composite method to use (decided after the research result); '
               'D5 time horizontal and score vertical (drawn as the default, not confirmed).</div>'
               '<div><b>Information only. IPOS never places orders.</b></div></footer>')
 
     scale_json = json.dumps([[t, c] for t, c in SCALE])
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if plotly == "inline":
+        plotly_tag = f'<script id="plotlyjs" type="text/javascript">{get_plotlyjs()}</script>'
+    else:  # one shared file: the page itself stays small and every version of it uses the same copy
+        js_file = out.parent / "plotly.min.js"
+        js = get_plotlyjs()
+        if not js_file.exists() or js_file.stat().st_size != len(js.encode("utf-8")):
+            js_file.write_text(js, encoding="utf-8")
+        plotly_tag = '<script id="plotlyjs" src="plotly.min.js"></script>'
+    start_href = _start_href(out)
+    nav = ('<nav class="stickynav" aria-label="sections">'
+           + "".join(f'<a href="#{a}">{_esc(n)}</a>' for a, n in NAV_LINKS)
+           + (f'<a href="{_esc(start_href)}">Start page</a>' if start_href else "") + '</nav>')
     page = (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<title>Machine A operator dashboard</title>'
-        f'<style>{CSS}{p0_css}</style>'
-        f'<script id="plotlyjs" type="text/javascript">{get_plotlyjs()}</script></head><body>'
-        '<h1>Machine A: risk budget over time</h1>'
-        f'<div class="sub">Slice 1 under the D5 default (time horizontal, score vertical). Weekly data to {last_week}. '
-        'Bands are not decided. Information only.</div>'
-        + "".join(body) + footer +
+        f'<style>{CSS}{CSS_NAV}{p0_css}</style>'
+        + plotly_tag + '</head><body>'
+        '<h1>Machine A dashboard: is the environment favorable, and which way is it moving?</h1>'
+        f'<div class="sub">Weekly data to {last_week}. Information only; IPOS never trades.</div>'
+        + nav + "".join(body) + footer +
         f'<script id="replay-data" type="application/json">{json.dumps(weekly, allow_nan=False)}</script>'
         f'<script id="replay-targets" type="application/json">{json.dumps(targets)}</script>'
         f'<script id="replay-scale" type="application/json">{scale_json}</script>'
         f'<script>{JS}</script><script>{JS_P11}</script><script>{JS_P12}</script>{p0_js}<script>{JS_MARKER_CLICK}</script></body></html>')
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     SHORT_WINDOW_END = prev_cut
     return out
@@ -2040,12 +2068,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--db", default=str(DEFAULT_DB), help="warehouse for run_log (read-only); 'none' to skip")
     ap.add_argument("--real", default=str(DEFAULT_REAL), help="real-data shadow folder (MA-19 history_real); optional")
     ap.add_argument("--markers", default=str(mkr.DEFAULT_PATH), help="research_markers.json (ipos.research.markers); 'none' to skip")
+    ap.add_argument("--plotly", choices=("file", "inline"), default="file", help="plotly.js as one shared file next to the page (default) or inline")
     ap.add_argument("--shadow-db", default=str(DEFAULT_SHADOW_DB),
                     help="shadow warehouse for the P11 real FRED line (read-only); 'none' to skip")
     a = ap.parse_args(argv)
     db = None if a.db.lower() == "none" else Path(a.db)
     sdb = None if a.shadow_db.lower() == "none" else Path(a.shadow_db)
-    out = build_dashboard(Path(a.history), Path(a.out), db, Path(a.real), sdb, None if a.markers.lower() == "none" else Path(a.markers))
+    out = build_dashboard(Path(a.history), Path(a.out), db, Path(a.real), sdb, None if a.markers.lower() == "none" else Path(a.markers), a.plotly)
     print(f"wrote {out} ({out.stat().st_size / 1e6:.2f} MB)")
     return 0
 
