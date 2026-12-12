@@ -260,7 +260,7 @@ def test_run_writes_file_with_schema(tmp_path: Path, wh):
     out = tmp_path / "m.json"
     doc = mk.run(out, D(2026, 12, 11), [d], resolver=Resolver(make_sources()), warehouse=tmp_path / "w.duckdb")
     on_disk = json.loads(out.read_text(encoding="utf-8"))
-    assert on_disk["schema_version"] == "1.1" and on_disk["counts"]["markers"] == len(doc["markers"]) == 6
+    assert on_disk["schema_version"] == "1.2" and on_disk["counts"]["markers"] == len(doc["markers"]) == 6
     m0 = on_disk["markers"][0]
     for key in ("marker_id", "record_id", "source_title", "said_on", "ingested_on", "expires_at", "status", "target_kind", "target_id",
                 "target_label", "claim", "score", "score_reason", "claim_by", "quote", "locator", "trace_link", "outcome", "chart_date"):
@@ -293,3 +293,50 @@ def test_sentiment_is_contrarian_and_valuation_is_unscored(wh):
     assert [(m["target_id"], m["score"]) for m in plain] == [("EquityRisk", 30)]
     val = build([rec(id="V", highlight_type="sector_call", entity="S&P 500", direction="down", proposed_type="valuation_reading")], wh)["markers"]
     assert {m["score"] for m in val} == {50} and "valuation" in val[0]["score_reason"]
+
+
+def test_fixture_sources_are_excluded_everywhere(tmp_path: Path, wh):
+    real = {"path": "data/inbox/research/attachments/Markt-Bericht.pdf", "page": 1}
+    fix = {"path": "implementation-runs/fixture-acceptance/20260929/drops/markus-koch.json", "segment_id": 3}
+    tst = {"path": "tests/fixtures/sample.md", "line": 2}
+    d1 = _folder(tmp_path, "real", [rec(id="OK-1", locator=real)])
+    d2 = _folder(tmp_path, "R2", [rec(id="FX-1", locator=fix, quote="a"), rec(id="FX-2", locator=fix, quote="b")])
+    d3 = _folder(tmp_path, "T", [rec(id="T-1", locator=tst, quote="c")])
+    recs, info = mk.load_records([d1, d2, d3], repo=tmp_path, exclude=CFG["exclude_sources"])
+    assert [r["id"] for r in recs] == ["OK-1"] and len(info["documents"]) == 1
+    assert {e["source_path"] for e in info["excluded"]} == {fix["path"], tst["path"]}
+    assert all(e["reason"] and e["n_records"] >= 1 for e in info["excluded"])
+    assert mk.excluded_reason(r"C:\GitDev\Investment\tests\x.json", CFG["exclude_sources"]) == "test folder path (tests/)"
+    assert mk.excluded_reason("Sources/The Elephant In The Room.md", CFG["exclude_sources"]) is None
+    assert mk.excluded_reason("data/inbox/research/latests/x.md", CFG["exclude_sources"]) is None        # 'latests' is not 'tests/'
+    out = tmp_path / "m.json"
+    doc = mk.run(out, D(2026, 12, 11), [d1, d2, d3], resolver=Resolver(make_sources()), warehouse=tmp_path / "w.duckdb")
+    assert {m["source_path"] for m in doc["markers"]} == {real["path"]}
+    assert doc["counts"]["sources"] == 1 and doc["counts"]["sources_excluded"] == 2 and doc["counts"]["records_excluded"] == 3
+    assert len(doc["excluded"]) == 2 and all(c["n_sources"] == 1 for c in doc["consensus"])
+
+
+def test_outcome_codes_and_scoreable_dates(wh):
+    ms = build([rec(id="P", expires_at="2027-03-01"), rec(id="N", direction="neutral", expires_at="2026-12-11"),
+                rec(id="U", said_on=None, expires_at="2026-12-11"), rec(id="R", expires_at="2026-12-11"),
+                rec(id="S", expires_at="2026-12-11", entity="Rheinmetall", highlight_type="single_name_idea",
+                    instrument={"name": "Rheinmetall", "ids_as_printed": {"basiswert": "703000"}})], wh)["markers"]
+    by = {(m["record_id"], m["target_id"]): m["outcome"] for m in ms}
+    pend = by[("P", "DFF")]
+    assert (pend["label"], pend["reason_code"], pend["scoreable_on"]) == ("pending", "review_date_not_reached", "2027-03-01")
+    assert (by[("N", "DFF")]["label"], by[("N", "DFF")]["reason_code"], by[("N", "DFF")]["scoreable_on"]) == ("not_scoreable", "neutral_claim", None)
+    assert by[("U", "DFF")]["reason_code"] == "no_said_on" and by[("S", next(k[1] for k in by if k[0] == "S"))]["reason_code"] == "no_price_feed"
+    done = by[("R", "DFF")]
+    assert (done["label"], done["reason_code"]) == ("right", "scored") and done["scoreable_on"] is None
+    assert all("reason_code" in o and "scoreable_on" in o for o in by.values())
+
+
+def test_outcome_summary_is_honest():
+    def m(label, code="x", on=None):
+        return {"outcome": {"label": label, "reason_code": code, "scoreable_on": on}}
+    s = mk.outcome_summary([m("pending", on="2027-01-10"), m("pending", on="2027-01-10"), m("pending", on="2026-12-27"),
+                            m("not_scoreable", "neutral_claim"), m("not_scoreable", "no_price_feed"), m("not_scoreable", "no_price_feed")])
+    assert s["nothing_scored_yet"] is True and s["scored"] == 0 and s["next_scoreable_on"] == "2026-12-27"
+    assert s["pending_by_scoreable_on"] == {"2026-12-27": 1, "2027-01-10": 2}
+    assert s["not_scoreable_by_reason"] == {"neutral_claim": 1, "no_price_feed": 2}
+    assert mk.outcome_summary([m("right"), m("wrong")])["nothing_scored_yet"] is False

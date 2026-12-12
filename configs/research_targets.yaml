@@ -50,6 +50,12 @@ outcome:
   max_gap_days: 14           # a start or end value must lie at most this many days before the date asked for
   min_move: {series: 5.0, index: 5.0, module: 5.0, cluster: 0.5, sector: 1.0, market: 1.0}   # score points; sector = % relative strength, market = % price change
 
+# A source path that matches is a TEST FIXTURE: its records get no markers, no consensus voice and no n_sources count;
+# it is listed under `excluded` in research_markers.json with this reason. Regex on the lower-cased, '/'-normalised path.
+exclude_sources:
+  - {regex: '(^|/)tests?(/|$)', reason: "test folder path (tests/)"}
+  - {regex: 'fixture', reason: "test-fixture source path (a fixture file, not a research document)"}
+
 sources:                      # locator.path substring -> title shown on the dashboard
   - {match: "Markt-Bericht",        title: "Chartzeit Markt-Bericht 2026-11-29"}
   - {match: "Elephant",             title: "The Elephant In The Room (Michael Howell)"}
