@@ -50,7 +50,9 @@ import plotly.graph_objects as go
 from plotly.offline import get_plotlyjs
 from plotly.subplots import make_subplots
 
+from ipos.history import markers as mkr
 from ipos.history import relations as rel
+from ipos.history import trends
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_HISTORY = Path("data") / "exports" / "machine-a" / "history"
@@ -432,6 +434,8 @@ def build_weekly(d: dict, diff: dict[str, dict], shadow: dict | None = None, art
     mods = sorted(m["module_id"].unique())
     mpiv = m.pivot(index="as_of_date", columns="module_id", values="module_score")
     mpiv.index = [_week_str(x) for x in mpiv.index]
+    livep = m.pivot(index="as_of_date", columns="module_id", values="n_live")
+    livep.index = [_week_str(x) for x in livep.index]
     c4piv = m.pivot(index="as_of_date", columns="module_id", values="change_4w")
     c12piv = m.pivot(index="as_of_date", columns="module_id", values="change_12w")
     c4piv.index = [_week_str(x) for x in c4piv.index]
@@ -444,7 +448,7 @@ def build_weekly(d: dict, diff: dict[str, dict], shadow: dict | None = None, art
            "modules": mods, "mods": {k: [] for k in mods},
            "scalesub": [], "drivers": [], "phnames": [], "rules_line": [], "disp_title": [],
            "c4m": {k: [] for k in mods}, "c12m": {k: [] for k in mods}, "phonly": sorted(ph_set),
-           "p3head": {k: _p3_head(m, k) for k in mods}, "artefact": []}
+           "p3head": {k: _p3_head(m, k) for k in mods}, "p3state": {k: [] for k in mods}, "artefact": []}
     art = set(artefact_weeks or ())
     for i, wk in enumerate(weeks):
         row = b.iloc[i]
@@ -481,6 +485,8 @@ def build_weekly(d: dict, diff: dict[str, dict], shadow: dict | None = None, art
         for k in mods:
             v = mpiv.at[wk, k] if k in mpiv.columns and wk in mpiv.index else float("nan")
             out["mods"][k].append(_jsonable(float(v)))
+            lv = livep.at[wk, k] if k in livep.columns and wk in livep.index else float("nan")
+            out["p3state"][k].append(_p3_state(v, lv))
             for key, piv in (("c4m", c4piv), ("c12m", c12piv)):
                 cv = piv.at[wk, k] if k in piv.columns and wk in piv.index else float("nan")
                 out[key][k].append(_jsonable(float(cv)))
@@ -505,6 +511,13 @@ def build_weekly(d: dict, diff: dict[str, dict], shadow: dict | None = None, art
 def _shadow_title(v) -> str:
     """P3 title line for the shadow score of one module and week."""
     return f"real-data shadow: {_num(v, 1)} (not used)" if v is not None and not _isnan(v) else "real-data shadow: none this week"
+
+
+def _p3_state(score, n_live) -> str:
+    """P3 title word: the module state in plain words (trends rule: 60 and above favorable, 40 and below unfavorable)."""
+    live = not _isnan(n_live) and n_live > 0
+    st = trends.state_of(score, live)
+    return trends.STATE_LABEL[st] + ("" if st == "nodata" else f" {score:.0f}")
 
 
 def _p3_head(m: pd.DataFrame, k: str) -> str:
@@ -662,7 +675,36 @@ def _add_p2_shadow(fig: go.Figure, shadow: dict, weeks: set[str]) -> None:
                                  legendgroup=f"shadow-{key}", hovertemplate=hov))
 
 
-def fig_p3(d: dict, targets: dict, shadow: dict | None = None, artefact=None) -> go.Figure:
+def _wrap(s: str, n: int = 70) -> str:
+    out, line = [], ""
+    for w in str(s).split():
+        if len(line) + len(w) + 1 > n:
+            out.append(line)
+            line = w
+        else:
+            line = f"{line} {w}".strip()
+    return "<br>".join(out + ([line] if line else []))
+
+
+def marker_trace(ms: list[dict]) -> go.Scatter:
+    """Research markers of one chart: coloured circle with the 0-100 value at the date said; hollow = date from ingest; faint = expired."""
+    xs = [m["date"] for m in ms]
+    hov = ["<br>".join(filter(None, [f"<b>{m['date']} · value {m['value']:.0f} ({mkr.state_of_value(m['value'])})</b>", _wrap(m["claim"]),
+                                     _esc(f"source: {m['source']}") if m["source"] else "",
+                                     f"expires: {m['expires'] or 'no date'}" + (" · EXPIRED" if m["status"] == "expired" else ""),
+                                     _wrap(f'quote: "{m["quote"]}"') if m["quote"] else "",
+                                     f"outcome: {mkr.OUTCOME_TEXT.get(m['outcome'], m['outcome'])}", "click: open the record" if m["url"] else ""]))
+           for m in ms]
+    return go.Scatter(
+        x=xs, y=[m["value"] for m in ms], mode="markers+text", showlegend=False, name="research",
+        text=[f"{m['value']:.0f}" for m in ms], textfont=dict(size=9, color="#ffffff"), textposition="middle center",
+        marker=dict(size=19, symbol="circle", color=["#ffffff" if m["hollow"] else mkr.color(m["value"]) for m in ms],
+                    opacity=[0.35 if m["status"] == "expired" else 1.0 for m in ms],
+                    line=dict(width=[2.4 if m["outcome"] == "right" else 1.2 for m in ms], color=[mkr.color(m["value"]) if m["hollow"] else INK for m in ms])),
+        customdata=[m["url"] or "" for m in ms], hovertext=hov, hoverinfo="text")
+
+
+def fig_p3(d: dict, targets: dict, shadow: dict | None = None, artefact=None, markers: dict | None = None) -> go.Figure:
     m = d["module"]
     mods = sorted(m["module_id"].unique())
     colors = _module_color(mods)
@@ -673,7 +715,7 @@ def fig_p3(d: dict, targets: dict, shadow: dict | None = None, artefact=None) ->
     for k in mods:
         g = m[m["module_id"] == k].sort_values("as_of_date")
         lr = g.iloc[-1]
-        t = _p3_head(m, k)
+        t = _p3_head(m, k) + " · " + _p3_state(lr["module_score"], lr["n_live"])
         t += f"<br>4w {_arrow(lr['change_4w'])} · 12w {_arrow(lr['change_12w'])}"
         if shadow is not None and k in shadow["affected"]:
             lw = _week_str(last)
@@ -701,6 +743,9 @@ def fig_p3(d: dict, targets: dict, shadow: dict | None = None, artefact=None) ->
         art = [w for w in (artefact or ()) if w in set(xs)]
         if art:
             fig.add_trace(_artefact_bar(art, 100.0, showlegend=False), row=rr, col=cc)
+        mk_k = mkr.for_target(markers, {k}, {"module"})
+        if mk_k:
+            fig.add_trace(marker_trace(mk_k), row=rr, col=cc)
         differs = g["live_only_score"].notna() & ((g["live_only_score"] - g["module_score"]).abs() > 1e-9)
         if differs.any():
             gl = g.copy()
@@ -1492,7 +1537,7 @@ function col(v){if(v===null||v===undefined)return SC[2][1];var t=Math.min(Math.m
  return SC[SC.length-1][1];}
 function set(id,t){var e=document.getElementById(id);if(e)e.textContent=t;}
 function p3t(i){var el=document.getElementById('fig-p3'); if(!el||!window.Plotly||!el.data)return; var u={};
- D.modules.forEach(function(k,j){u['annotations['+j+'].text']=D.p3head[k]+'<br>4w '+ar(D.c4m[k][i])+' \u00B7 12w '+ar(D.c12m[k][i])+(D.shadow&&D.shadow.title[k]?'<br>'+D.shadow.title[k][i]:'');}); Plotly.relayout(el,u);}
+ D.modules.forEach(function(k,j){u['annotations['+j+'].text']=D.p3head[k]+' \u00B7 '+D.p3state[k][i]+'<br>4w '+ar(D.c4m[k][i])+' \u00B7 12w '+ar(D.c12m[k][i])+(D.shadow&&D.shadow.title[k]?'<br>'+D.shadow.title[k][i]:'');}); Plotly.relayout(el,u);}
 function p4t(i){var el=document.getElementById('fig-p4'); if(!el||!window.Plotly||!el.data)return; var w=D.weeks[i], ok=i>=4;
  D.modules.forEach(function(k,j){var lab=k+(D.phonly.indexOf(k)>=0?' [placeholder-only]':'');
   var now=(D.mods[k][i]===null)?null:D.mods[k][i]-D.base[i];
@@ -1642,6 +1687,10 @@ window.ipos_p12_week=function(wk){st.replay=wk;render();};
 """
 
 
+JS_MARKER_CLICK = r"""(function(){var el=document.getElementById('fig-p3');if(!el||!el.on)return;
+el.on('plotly_click',function(d){var p=d.points&&d.points[0];if(p&&typeof p.customdata==='string'&&p.customdata)window.open(p.customdata,'_blank');});})();"""
+
+
 def _panel(pid: str, title: str, how: str, data_date: str, body: str) -> str:
     return (f'<section class="panel" id="{pid}"><h2>{pid.upper()} · {_esc(title)}</h2>'
             f'<p class="how"><b>How to read:</b> {how}</p><p class="date">Data date: {_esc(data_date)}</p>{body}</section>')
@@ -1655,7 +1704,8 @@ def _cell(cid: str, label: str, value: str, sub: str = "", color: str | None = N
             f'<div class="v" id="{vid or cid + "-v"}">{_esc(value)}</div><div class="s"{sid}>{sub}</div></div>')
 
 
-def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, shadow_db_path=None) -> Path:
+def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, shadow_db_path=None,
+                    markers_path=mkr.DEFAULT_PATH) -> Path:
     """Build the single-file operator dashboard. Returns ``out_path``.
 
     ``real_dir`` holds the MA-19 real-data shadow (``compare.csv``); absent -> one line "No real-data shadow found".
@@ -1684,7 +1734,16 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
     run, run_note = load_run_status(Path(db_path) if db_path is not None else None)
 
     f2 = fig_p2(d, diff, targets, shadow, art_weeks)
-    f3 = fig_p3(d, targets, shadow, art_weeks)
+    mk = mkr.load(Path(markers_path) if markers_path else None, Path(out_path).resolve().parent, REPO_ROOT)
+    f3 = fig_p3(d, targets, shadow, art_weeks, mk)
+    try:  # P0: the trend panel (state, direction, history, sectors, research markers); a failure is shown, never hidden
+        p0 = trends.load_section(history_dir, db_path, markers_path, Path(out_path).resolve().parent)
+        p0_html = _panel("p0", "What is favorable, what is not, and which way is it moving?", p0["how"], p0["data_date"], p0["body"])
+        p0_css, p0_js = p0["css"], f"<script>{p0['js']}</script>"
+    except Exception as exc:  # noqa: BLE001 - e.g. warehouse locked by a pipeline run
+        p0_html = _panel("p0", "What is favorable, what is not, and which way is it moving?", "", "n/a",
+                         f'<p class="warn">Trend panel not built: {_esc(exc)}</p>')
+        p0_css, p0_js = "", ""
     f4 = fig_p4(d)
     p12 = rel.panel_payload({"module": m, "budget": b, "series": s}, real_frames, art_weeks)
     n_ph_mod = len(p12["excluded"])
@@ -1766,7 +1825,7 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
                   f'change any number on this page (decision D2 open).</b> Market hits = fired minus data gap. '
                   f'Information only.</p>' + _fig_html(f9, "fig-p9"))
 
-    body = []
+    body = [p0_html]
     body.append(_panel("p1", "How much risk does the model allow this week, and how sure is it?",
                        "Left colour edge = budget on one scale (blue supportive, slate neutral, brown adverse). "
                        "Arrows show the change in base budget points. Scaled = base x regime scaler. "
@@ -1955,7 +2014,7 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<title>Machine A operator dashboard (prototype)</title>'
-        f'<style>{CSS}</style>'
+        f'<style>{CSS}{p0_css}</style>'
         f'<script id="plotlyjs" type="text/javascript">{get_plotlyjs()}</script></head><body>'
         '<h1>Machine A: risk budget over time (prototype)</h1>'
         f'<div class="sub">Slice 1 prototype under the D5 default (time horizontal, score vertical). Weekly data to {last_week}. '
@@ -1964,7 +2023,7 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
         f'<script id="replay-data" type="application/json">{json.dumps(weekly, allow_nan=False)}</script>'
         f'<script id="replay-targets" type="application/json">{json.dumps(targets)}</script>'
         f'<script id="replay-scale" type="application/json">{scale_json}</script>'
-        f'<script>{JS}</script><script>{JS_P11}</script><script>{JS_P12}</script></body></html>')
+        f'<script>{JS}</script><script>{JS_P11}</script><script>{JS_P12}</script>{p0_js}<script>{JS_MARKER_CLICK}</script></body></html>')
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
@@ -1978,12 +2037,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     ap.add_argument("--db", default=str(DEFAULT_DB), help="warehouse for run_log (read-only); 'none' to skip")
     ap.add_argument("--real", default=str(DEFAULT_REAL), help="real-data shadow folder (MA-19 history_real); optional")
+    ap.add_argument("--markers", default=str(mkr.DEFAULT_PATH), help="research_markers.json (ipos.research.markers); 'none' to skip")
     ap.add_argument("--shadow-db", default=str(DEFAULT_SHADOW_DB),
                     help="shadow warehouse for the P11 real FRED line (read-only); 'none' to skip")
     a = ap.parse_args(argv)
     db = None if a.db.lower() == "none" else Path(a.db)
     sdb = None if a.shadow_db.lower() == "none" else Path(a.shadow_db)
-    out = build_dashboard(Path(a.history), Path(a.out), db, Path(a.real), sdb)
+    out = build_dashboard(Path(a.history), Path(a.out), db, Path(a.real), sdb, None if a.markers.lower() == "none" else Path(a.markers))
     print(f"wrote {out} ({out.stat().st_size / 1e6:.2f} MB)")
     return 0
 

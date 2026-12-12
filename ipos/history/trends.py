@@ -1,8 +1,9 @@
-"""Machine A trend page: what is favorable, what is not, which way is it moving (one self-contained HTML file).
+"""Machine A trend panel (P0 of the dashboard): what is favorable, what is not, which way is it moving.
 
-Reads the history CSVs written by ``ipos.history.build`` (budget, module, series, regime) and, read-only, the
-warehouse (stored weeks, source and last observation of each input). Writes ``data/exports/machine-a/trends.html``:
-inline SVG only, no JavaScript, no network.  Code computes every number; the page only draws them.
+``load_section()`` reads, read-only, the warehouse (``backfill_*`` history with the live-run weeks laid over it, sector and
+cluster tables) or, without backfill tables, the history CSVs of ``ipos.history.build``, plus the research markers file, and
+returns the panel's HTML (inline SVG, no network) and scoped CSS. ``ipos.history.dashboard`` embeds it as panel P0; there
+is no separate page.  Code computes every number; the panel only draws them.
 
 Rules (all shown in the page legend, all constants below):
 - State of a 0-100 score (higher = more supportive): >= FAVORABLE favorable, <= UNFAVORABLE unfavorable, else neutral.
@@ -15,7 +16,8 @@ Rules (all shown in the page legend, all constants below):
 - Weeks that exist in the warehouse (agg_regime) are live weekly rows; the other history weeks are backfilled
   (recomputed).  A marker column in the history CSVs overrides this when present.
 
-CLI: ``python -I -m ipos.history.trends [--history DIR] [--db FILE] [--out FILE] [--records DIR] [--today YYYY-MM-DD]``
+Research markers (``ipos.history.markers``) sit on the same rows: small coloured dots on the history line at the date
+the research said it, a consensus chip per row, and a highlighted row when 2 or more sources agree.
 """
 
 from __future__ import annotations
@@ -30,10 +32,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from ipos.history import markers as mkr
+
 DEFAULT_HISTORY = Path("data") / "exports" / "machine-a" / "history"
 DEFAULT_DB = Path("data") / "warehouse.duckdb"
-DEFAULT_OUT = Path("data") / "exports" / "machine-a" / "trends.html"
-DEFAULT_RECORDS = Path("data") / "private" / "machine-c" / "records"
 
 FAVORABLE = 60.0
 UNFAVORABLE = 40.0
@@ -362,7 +364,7 @@ def build_entities(frames: dict, wh: dict, origins: dict[str, str]) -> tuple[lis
             flags.append(f"last observation {_wk(lo)}")
         if pd.Timestamp(lastrow["as_of_date"]) < last:
             flags.append(f"no row for {_wk(last)}")
-        ent = make_entity(f"s-{sid}", sid, "series", list(g["as_of_date"]), list(g["score"]), cls, live=not stale,
+        ent = make_entity(f"t-s-{sid}", sid, "series", list(g["as_of_date"]), list(g["score"]), cls, live=not stale,
                           parent=str(lastrow["module_id"]), flags=flags, last_obs=_wk(lo) if lo is not None and not isnan(lo) else None,
                           source=inf.get("source", ""), note=inf.get("name", ""),
                           extra=dict(unit=inf.get("unit"), freq=inf.get("freq"), ingested=inf.get("ingested"),
@@ -395,7 +397,7 @@ def build_entities(frames: dict, wh: dict, origins: dict[str, str]) -> tuple[lis
         liv = [k for k in kids if k["live"] and k["score"] is not None and not isnan(k["score"])]
         weakest = min(liv, key=lambda k: k["score"]) if liv else None
         strongest = max(liv, key=lambda k: k["score"]) if liv else None
-        ent = make_entity(f"m-{mid}", mid, "module", list(g["as_of_date"]), list(g["module_score"]), cls, live=live,
+        ent = make_entity(f"t-m-{mid}", mid, "module", list(g["as_of_date"]), list(g["module_score"]), cls, live=live,
                           flags=flags, last_obs=min(olds) if olds else None,
                           extra=dict(n_series=int(lr.get("n_series", 0) or 0), n_live=n_live, share=share,
                                      live_only=None if isnan(lr.get("live_only_score")) else float(lr["live_only_score"]),
@@ -474,7 +476,7 @@ def what_changed(headline: dict, ents: list[dict]) -> list[dict]:
     items = []
     rl, dates = headline["regime_labels"], headline["regime_dates"]
     if len(rl) > 1 and rl[-1] != rl[-2]:
-        items.append(dict(kind="flip", link="d-regime", text=f"Regime changed from {rl[-2]} to {rl[-1]} (week of {dates[-1]})."))
+        items.append(dict(kind="flip", link="t-d-regime", text=f"Regime changed from {rl[-2]} to {rl[-1]} (week of {dates[-1]})."))
     b1 = headline["base_vals"]
     for e in ents:
         if e["kind"] == "series" and not e["live"]:
@@ -493,7 +495,7 @@ def what_changed(headline: dict, ents: list[dict]) -> list[dict]:
         items.append(dict(kind="move", link=e["id"], text=f"{e['label']} ({e['kind']}) {e['d1']:+.1f} in one week, now {e['score']:.0f} ({STATE_LABEL[e['state']].lower()})."))
     if len(b1) > 1:
         d = b1[-1] - b1[-2]
-        items.append(dict(kind="move", link="d-budget", text=f"Base risk budget {d:+.1f} in one week, now {b1[-1]:.1f}."))
+        items.append(dict(kind="move", link="t-d-budget", text=f"Base risk budget {d:+.1f} in one week, now {b1[-1]:.1f}."))
     # state flips over 4 weeks that did not flip last week
     seen = {i["link"] for i in items}
     for e in ents:
@@ -505,50 +507,6 @@ def what_changed(headline: dict, ents: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------- research pressure
-
-def load_research_pressure(records_root: Path | None, today: dt.date) -> dict | None:
-    """Per sector or index: current records by direction. Expired records (expires_at before today) are left out."""
-    if records_root is None or not Path(records_root).exists():
-        return None
-    groups: dict[str, dict] = {}
-    n_files = 0
-    for rj in sorted(Path(records_root).glob("*/resolved.json")):
-        hl = rj.parent / "highlights.json"
-        if not hl.exists():
-            continue
-        try:
-            resolved = json.loads(rj.read_text(encoding="utf-8"))
-            recs = {r["id"]: r for r in json.loads(hl.read_text(encoding="utf-8"))}
-        except (OSError, ValueError, KeyError):
-            continue
-        n_files += 1
-        for rr in resolved.get("records", []):
-            rec = recs.get(rr.get("record_id"))
-            if rec is None:
-                continue
-            exp = rec.get("expires_at")
-            if exp and str(exp)[:10] < today.isoformat():
-                continue
-            matched = rr.get("matched") or {}
-            cls = rr.get("class")
-            if cls in ("HELD", "CANDIDATE", "UNIVERSE") and matched.get("sector"):
-                key = f"sector {matched['sector']}"
-            elif cls == "INDEX":
-                key = f"index {rr.get('entity')}"
-            elif cls == "SECTOR":
-                key = f"sector {rr.get('entity')}"
-            else:
-                continue
-            g = groups.setdefault(key, dict(up=0, down=0, neutral=0, relative=0, undated=0, total=0, ids=[]))
-            d = rec.get("direction") if rec.get("direction") in ("up", "down", "neutral", "relative") else "neutral"
-            g[d] += 1
-            g["total"] += 1
-            g["undated"] += 0 if exp else 1
-            g["ids"].append(rec["id"])
-    if not n_files:
-        return None
-    return dict(groups=groups, files=n_files)
-
 
 # ---------------------------------------------------------------- SVG
 
@@ -595,6 +553,14 @@ def spark_svg(ent: dict, t0: pd.Timestamp, t1: pd.Timestamp, w: int = 150, h: in
     for cls, pts in _runs([xs[i] for i in ix], [ys[i] for i in ix], [ent["classes"][i] for i in ix]):
         if len(pts) > 1:
             parts.append(f'<polyline class="ln-{cls}" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}"/>')
+    for m in ent.get("markers", []):  # research markers: small dots at the date said (own lane at the bottom for relative-strength rows)
+        d = pd.Timestamp(m["date"])
+        if d < t0 or d > t1:
+            continue
+        mx = 2 + (w - 4) * (d - t0).days / span
+        my = (h - 3.5) if ent.get("spark_vals") else 2 + (h - 4) * (1 - m["value"] / 100.0)
+        parts.append(f'<circle class="mkdot" cx="{mx:.1f}" cy="{my:.1f}" r="2.3" fill="{mkr.color(m["value"])}"'
+                     + (' opacity=".35"' if m["status"] == "expired" else "") + f'><title>{esc(mkr.tooltip(m))}</title></circle>')
     last = next(((x, y) for x, y in zip(reversed(xs), reversed(ys)) if y is not None), None)
     if last:
         parts.append(f'<circle class="dot st-{ent["state"]}" cx="{last[0]:.1f}" cy="{last[1]:.1f}" r="3"/>')
@@ -615,7 +581,7 @@ def nice_step(span: float) -> float:
 
 
 def line_chart_svg(dates: list[str], series: list[dict], ylim: tuple[float, float], *, bands: bool, hlines: list[tuple[float, str]] | None = None,
-                   w: int = 760, h: int = 220, unit: str = "", title: str = "") -> str:
+                   w: int = 760, h: int = 220, unit: str = "", title: str = "", markers: list[dict] | None = None) -> str:
     """Larger chart. ``series`` = [{vals, cls, name, cssclass}]; the first is the main line, hover title per week."""
     ml, mr, mt, mb = 44, 12, 10, 24
     pw, ph = w - ml - mr, h - mt - mb
@@ -657,11 +623,22 @@ def line_chart_svg(dates: list[str], series: list[dict], ylim: tuple[float, floa
         for cls, pts in _runs([xs[i] for i in ix], [ys[i] for i in ix], [s["cls"][i] for i in ix]):
             if len(pts) > 1:
                 o.append(f'<polyline class="ln-{cls} {s.get("css", "")}" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}"/>')
-    main = series[0]
-    every = max(1, len(dates) // 300)  # at most about 300 hover points per chart
+    main = series[0] if series else dict(vals=[])
+    every = max(1, len(dates) // 150)  # at most about 150 hover points per chart
     for i, (d, v_) in enumerate(zip(dates, main["vals"])):
         if v_ is not None and not isnan(v_) and (i % every == 0 or i == len(dates) - 1):
             o.append(f'<circle class="hov" cx="{X(d):.1f}" cy="{Y(min(max(v_, lo), hi)):.1f}" r="4"><title>{d}: {v_:.1f}{esc(unit)}</title></circle>')
+    # research markers at the date said and on the 0-100 scale; markers of one date are spread sideways so none hides another
+    by_date: dict[str, list[dict]] = {}
+    for m in markers or []:
+        if t0 <= pd.Timestamp(m["date"]) <= t1:
+            by_date.setdefault(m["date"], []).append(m)
+    for d, ms in sorted(by_date.items()):
+        ms.sort(key=lambda m: m["value"])
+        for j, m in enumerate(ms):
+            dx = (j - (len(ms) - 1) / 2) * 15
+            x = min(max(X(d) + dx, ml + 8), w - mr - 8)
+            o.append(mkr.svg_marker(m, x, Y(min(max(m["value"], lo), hi)), 7.0))
     o.append("</svg>")
     return "".join(o)
 
@@ -719,15 +696,16 @@ def entity_row(e: dict, t0, t1, *, summary: bool = False) -> str:
     elif e["note"]:
         sub = f'<div class="sub">{esc(e["note"])}</div>'
     lo = e["last_obs"]
-    obs = f'<span class="obs">{"oldest input " if e["kind"] == "module" else ""}{esc(lo)}</span>' if lo else '<span class="obs na">n/a</span>'
+    obs = f'<span class="obs" title="{"date of the oldest input observation" if e["kind"] == "module" else "date of the last observation"}">{"oldest " if e["kind"] == "module" else ""}{esc(lo)}</span>' if lo else '<span class="obs na">n/a</span>'
     nm = f'<a href="#{esc(e["id"])}">{esc(e["label"])}</a>'
     score_note = ""
     if e["state"] == "nodata" and e["score"] is not None and not isnan(e["score"]):
         score_note = f'<span class="sc ghost" title="seed value, not live">seed {e["score"]:.0f}</span>'
-    cells = (f'<div class="c-name">{nm}{sub}</div><div class="c-state">{pill(e["state"], e["score"] if e["state"] != "nodata" else None, e.get("score_txt") if e["state"] != "nodata" else None)}{score_note}</div>'
+    chip = mkr.chip_html(e.get("cons"))
+    cells = (f'<div class="c-name">{nm}{sub}{chip}</div><div class="c-state">{pill(e["state"], e["score"] if e["state"] != "nodata" else None, e.get("score_txt") if e["state"] != "nodata" else None)}{score_note}</div>'
              f'<div class="c-d4" data-l="4 weeks">{dir_cell(e, 4)}</div><div class="c-d13" data-l="13 weeks">{dir_cell(e, 13)}</div>'
              f'<div class="c-spark">{spark_svg(e, t0, t1)}</div><div class="c-obs" data-l="Last obs">{obs}</div><div class="c-flags">{flags}{hist}</div>')
-    cls = "row row-" + e["kind"] + (" summ" if summary else "")
+    cls = "row row-" + e["kind"] + (" summ" if summary else "") + (f' alert al-{e["cons"]["aligned"]}' if mkr.is_alert(e.get("cons")) else "")
     return f'<div class="{cls}" id="r-{esc(e["id"])}">{cells}</div>'
 
 
@@ -735,9 +713,9 @@ def headline_html(hd: dict, t0, t1) -> str:
     c = hd["counts"]
     ch = hd["chg"]
     sc = hd.get("sector_counts")
-    sector_line = (f'<div class="sub"><a href="#sectors"><b>Sectors and industries</b></a> ({sc["n"]}): '
+    sector_line = (f'<div class="sub"><a href="#t-sectors"><b>Sectors and industries</b></a> ({sc["n"]}): '
                    f'{sc["favorable"]} favorable, {sc["neutral"]} neutral, {sc["unfavorable"]} unfavorable.</div>') if sc else \
-        '<div class="sub"><a href="#sectors"><b>Sectors and industries</b></a>: not built yet.</div>'
+        '<div class="sub"><a href="#t-sectors"><b>Sectors and industries</b></a>: not built yet.</div>'
 
     def chg_line(h):
         r = ch[h]
@@ -748,14 +726,14 @@ def headline_html(hd: dict, t0, t1) -> str:
     scaler_txt = f'Regime scaler {hd["scaler"]:.2f}: the usable budget is the base budget times {hd["scaler"]:.2f}.'
     bs = hd["budget_state"]
     own = {"favorable": "upper quarter of its own history", "unfavorable": "lower quarter of its own history", "neutral": "middle half of its own history", "nodata": "no value"}[bs]
-    t_reg = (f'<article class="tile" id="t-regime"><h3><a href="#d-regime">Regime</a></h3><div class="big {REGIME_CSS.get(hd["regime"], "")}-t">{esc(hd["regime"])}</div>'
+    t_reg = (f'<article class="tile" id="t-regime"><h3><a href="#t-d-regime">Regime</a></h3><div class="big {REGIME_CSS.get(hd["regime"], "")}-t">{esc(hd["regime"])}</div>'
              f'<div class="sub">since {esc(hd["regime_since"])} ({hd["regime_weeks"]} weeks) · regime confidence {hd["regime_conf"]:.0f}/100</div>'
              f'<div class="sub">{esc(same)}</div>{regime_strip_svg(hd["regime_dates"], hd["regime_labels"], 220, 12)}'
              f'<div class="why">{esc(scaler_txt)}</div></article>')
-    t_bud = (f'<article class="tile" id="t-budget"><h3><a href="#d-budget">Risk budget (usable)</a></h3><div class="big">{hd["scaled"]:.1f}<small> of 100</small></div>'
+    t_bud = (f'<article class="tile b-{bs}" id="t-budget"><h3><a href="#t-d-budget">Risk budget (usable)</a></h3><div class="big">{hd["scaled"]:.1f}<small> of 100</small></div>'
              f'<div class="sub">base {hd["base"]:.1f} × scaler {hd["scaler"]:.2f} · base is in the {own} (percentile {hd["pct"]:.0f})</div>'
              f'<table class="chg">{chg_line(4)}{chg_line(13)}</table></article>')
-    t_bal = (f'<article class="tile" id="t-balance"><h3><a href="#macro">Macro forces today</a></h3>'
+    t_bal = (f'<article class="tile" id="t-balance"><h3><a href="#t-macro">Macro forces today</a></h3>'
              f'<div class="bal"><span class="pill st-favorable">{c["favorable"]} favorable</span><span class="pill st-neutral">{c["neutral"]} neutral</span>'
              f'<span class="pill st-unfavorable">{c["unfavorable"]} unfavorable</span><span class="pill st-nodata">{c["nodata"]} no live data</span></div>'
              f'<div class="sub">of 8 modules (score rule in the legend)</div>'
@@ -764,9 +742,30 @@ def headline_html(hd: dict, t0, t1) -> str:
     return f'<section class="head">{t_reg}{t_bud}{t_bal}</section>'
 
 
+def markers_table(e: dict) -> str:
+    """Research markers of one row, written out (the chart only has the tooltip). Newest first."""
+    ms = sorted(e.get("markers") or [], key=lambda m: m["date"], reverse=True)
+    if not ms:
+        return ""
+    rows = "".join(
+        f'<tr class="{"exp" if m["status"] == "expired" else ""}"><td>{esc(m["date"])}{" (ingest date)" if m["hollow"] else ""}</td>'
+        f'<td><span class="mkv" style="background:{mkr.color(m["value"])}">{m["value"]:.0f}</span></td><td>{esc(m["claim"])}'
+        f'<div class="sub">"{esc(m["quote"][:200])}"</div></td><td>{esc(m["source"])}</td>'
+        f'<td>{esc(m["expires"] or "no date")}{" · expired" if m["status"] == "expired" else ""}</td>'
+        f'<td>{esc(mkr.OUTCOME_TEXT.get(m["outcome"], m["outcome"]))}</td>'
+        f'<td>{f"""<a href="{esc(m["url"])}" target="_blank" rel="noopener">record</a>""" if m["url"] else ""}</td></tr>' for m in ms)
+    return ('<h4>Research on this row</h4><table class="rp"><thead><tr><th>Said</th><th>Value</th><th>Claim and quote</th><th>Source</th>'
+            f'<th>Expiry</th><th>Outcome</th><th>Link</th></tr></thead><tbody>{rows}</tbody></table>')
+
+
 def detail_entity(e: dict, children: list[dict], raw: pd.Series | None, origins_note: str) -> str:
     dates = e["dates"]
-    ch = line_chart_svg(dates, [dict(vals=e["scores"], cls=e["classes"])], (0, 100), bands=True, title=f"{e['label']} score history", unit=" (score)")
+    ch = line_chart_svg(dates, [dict(vals=e["scores"], cls=e["classes"])], (0, 100), bands=True, title=f"{e['label']} score history", unit=" (score)",
+                        markers=e.get("markers"))
+    if e.get("markers"):  # markers sit in the last weeks of a 16-year line: show the last 52 weeks larger
+        ch += (f'<h4>Last 52 weeks with research markers (value at the date said; hover for the claim, click for the record)</h4>'
+               + line_chart_svg(dates[-52:], [dict(vals=e["scores"][-52:], cls=e["classes"][-52:])], (0, 100), bands=True, h=210,
+                                title=f"{e['label']} last 52 weeks", unit=" (score)", markers=e["markers"]))
     ex = e["extra"]
     facts = [("Score now", f'{fnum(e["score"], 1)} on {esc(e["as_of"])} (0 to 100, higher is more supportive)'),
              ("State", f'{STATE_LABEL[e["state"]]} by the {FAVORABLE:.0f}/{UNFAVORABLE:.0f} rule'),
@@ -796,57 +795,7 @@ def detail_entity(e: dict, children: list[dict], raw: pd.Series | None, origins_
         t0, t1 = pd.Timestamp(dates[0]), pd.Timestamp(dates[-1])
         kids = '<h4>Inputs of this module</h4><div class="grid-rows">' + "".join(entity_row(k, t0, t1) for k in sorted(children, key=lambda k: k["label"])) + "</div>"
     return (f'<section class="detail" id="{esc(e["id"])}"><h3>{esc(e["label"])} <small>{esc(e["kind"])}</small></h3><dl>{dl}</dl>'
-            f'{ch}<p class="legend-line">{origins_note}</p>{raw_html}{kids}<p class="back"><a href="#top">↑ top</a></p></section>')
-
-
-CSS = """
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1f2933;--mut:#5f6b7a;--line:#dde2e8;--fav:#1f5a96;--fav-bg:#dfeaf5;--unf:#9a4a0a;--unf-bg:#f6e4d2;--neu:#5f6b7a;--neu-bg:#e8ebef;--nod:#7a828d;--nod-bg:#f0f1f3;--warn:#8a5a00;--warn-bg:#fdf1d3;--band:#c9d0d8;--ink2:#7e8a98}
-@media (prefers-color-scheme: dark){:root{--bg:#0f141a;--card:#171e26;--ink:#e6edf3;--mut:#9aa6b3;--line:#2b3440;--fav:#7ab4ea;--fav-bg:#14304a;--unf:#f0a35e;--unf-bg:#3a2612;--neu:#aab3bd;--neu-bg:#252d37;--nod:#8a94a0;--nod-bg:#1f262e;--warn:#e3b341;--warn-bg:#2b2208;--band:#3a4552;--ink2:#7e8a98}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1180px;margin:0 auto;padding:0 16px 48px}
-header.top{padding:18px 0 6px}h1{font-size:1.45rem;margin:0 0 2px}h2{font-size:1.15rem;margin:28px 0 8px}h3{font-size:1rem;margin:0 0 6px}h4{font-size:.9rem;margin:14px 0 4px}
-a{color:var(--fav)}nav.jump a{margin-right:14px;font-size:.9rem}
-.banner{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);border-radius:6px;padding:8px 12px;margin:10px 0;font-size:.92rem}
-.lead,.sub,.why,.legend-line{color:var(--mut);font-size:.88rem}
-.head{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:10px 0}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-.tile .big{font-size:2.1rem;font-weight:700;line-height:1.15}.tile .big small{font-size:.9rem;font-weight:400;color:var(--mut)}
-.big.r-trendy-t{color:var(--fav)}.big.r-choppy-t{color:var(--neu)}.big.r-uncertain-t{color:var(--unf)}
-table.chg{border-collapse:collapse;margin-top:8px;width:100%;font-size:.88rem}.chg th{text-align:left;font-weight:600;padding:3px 8px 0 0;white-space:nowrap}.chg td{padding:3px 8px 0 0}.chg tr.why td{color:var(--mut);font-size:.82rem;padding-bottom:6px}
-.bal{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
-.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.82rem;font-weight:600;border:1px solid transparent;white-space:nowrap}
-.pill .sc{font-weight:700;margin-left:4px}
-.st-favorable{background:var(--fav-bg);color:var(--fav);border-color:var(--fav)}.st-unfavorable{background:var(--unf-bg);color:var(--unf);border-color:var(--unf)}
-.st-neutral{background:var(--neu-bg);color:var(--neu);border-color:var(--line)}.st-nodata{background:var(--nod-bg);color:var(--nod);border:1px dashed var(--nod)}
-.grid-rows,.table{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.row{display:grid;grid-template-columns:minmax(170px,1.6fr) 150px 96px 96px 160px 130px minmax(110px,1fr);gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
-.row.hd{border-top:0;background:var(--nod-bg);font-size:.78rem;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
-.row-series{padding-left:28px;background:transparent}.row .sub{font-size:.78rem}.c-name a{font-weight:600;text-decoration:none}.c-name a:hover{text-decoration:underline}
-.dir{display:flex;flex-direction:column;line-height:1.15}.dir small{color:var(--mut);font-size:.72rem}.dir-improving b{color:var(--fav)}.dir-worsening b{color:var(--unf)}.dir-stable b{color:var(--neu)}
-.obs{font-size:.82rem}.na{color:var(--mut)}.flag,.hflag{display:inline-block;font-size:.72rem;border-radius:4px;padding:1px 6px;margin:1px 3px 1px 0;background:var(--warn-bg);color:var(--warn)}
-.sc.ghost{color:var(--nod);font-size:.78rem;margin-left:6px}
-details.mod>summary{list-style:none;cursor:pointer}details.mod>summary::-webkit-details-marker{display:none}
-details.mod>summary .c-name a:before{content:"▸ ";color:var(--mut)}details.mod[open]>summary .c-name a:before{content:"▾ "}
-.spark,.chart{display:block;max-width:100%}.spark .band{stroke:var(--band);stroke-width:.6;stroke-dasharray:2 2}
-.ln-live{fill:none;stroke:var(--ink);stroke-width:1.9}.ln-bf{fill:none;stroke:var(--ink2);stroke-width:1.3}.ln-ph{fill:none;stroke:var(--nod);stroke-width:1.3;stroke-dasharray:2 3}
-.dot.st-favorable{fill:var(--fav)}.dot.st-unfavorable{fill:var(--unf)}.dot.st-neutral{fill:var(--neu)}.dot.st-nodata{fill:var(--card);stroke:var(--nod);stroke-width:1.2}
-.chart{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:6px}.chart .grid{stroke:var(--line);stroke-width:.7}.chart .hl{stroke:var(--ink2);stroke-width:.8;stroke-dasharray:4 3}
-.chart .band-fav{fill:var(--fav-bg);opacity:.55}.chart .band-unf{fill:var(--unf-bg);opacity:.7}.chart .axl{fill:var(--mut);font-size:10px}.chart .hov{fill:transparent}.chart .hov:hover{fill:var(--ink)}
-.chart .ln-live,.chart .ln-bf{stroke-width:1.6}.chart .ln-ph{stroke-width:1.4}
-.strip{display:block;margin-top:6px;max-width:100%;border-radius:3px}.r-trendy{fill:#7aa9d2}.r-choppy{fill:#b6bdc7}.r-uncertain{fill:#d9a066}
-.detail{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}.detail:target{outline:2px solid var(--fav)}
-.detail dl{display:grid;grid-template-columns:150px 1fr;gap:3px 12px;font-size:.88rem;margin:6px 0 10px}.detail dt{color:var(--mut)}.detail dd{margin:0}
-.detail small{color:var(--mut);font-weight:400}.back{margin:8px 0 0;font-size:.85rem}
-.grp>summary .grp-head{padding:10px 12px;border-top:1px solid var(--line)}.grp-head b{margin-right:10px}.grp-head .pill{margin-right:6px}.grp>summary .grp-head:before{content:"▸ ";color:var(--mut)}.grp[open]>summary .grp-head:before{content:"▾ "}
-.empty{background:var(--card);border:1px dashed var(--nod);border-radius:8px;padding:14px;color:var(--mut)}
-ul.changes{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:0;padding:6px 14px 6px 32px}ul.changes li{margin:5px 0}
-table.rp{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:.88rem}.rp th,.rp td{padding:6px 10px;border-top:1px solid var(--line);text-align:left}.rp th{background:var(--nod-bg);color:var(--mut);font-size:.78rem;text-transform:uppercase}
-.legend{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:.88rem}.legend li{margin:4px 0}
-@media (max-width:820px){
- .row{grid-template-columns:1.4fr 1fr 1fr;gap:6px 10px}.row.hd{display:none}.row .c-name{grid-column:1/-1}.row .c-spark{grid-column:1/3}.row .c-obs{grid-column:3}.row .c-flags{grid-column:1/-1}
- .row-series{padding-left:14px}.c-d4:before,.c-d13:before,.c-obs:before{content:attr(data-l);display:block;font-size:.7rem;color:var(--mut);text-transform:uppercase}
- .detail dl{grid-template-columns:1fr}.detail dt{margin-top:4px}.tile .big{font-size:1.8rem}}
-"""
+            f'{ch}<p class="legend-line">{origins_note}</p>{markers_table(e)}{raw_html}{kids}<p class="back"><a href="#p0">↑ top</a></p></section>')
 
 
 def _origin_note(ent: dict, origins: dict[str, str]) -> str:
@@ -857,23 +806,6 @@ def _origin_note(ent: dict, origins: dict[str, str]) -> str:
             f"{n_bf} backfilled weeks recomputed from stored data (grey line), {n_ph} weeks on seed data (dotted grey). Hover a point for its value.")
 
 
-def _research_html(rp: dict | None, today: dt.date) -> str:
-    if rp is None:
-        return '<div class="empty">No research records found (Machine C records folder missing or without resolved.json).</div>'
-    rows = sorted(rp["groups"].items(), key=lambda kv: -kv[1]["total"])
-    if not rows:
-        return '<div class="empty">No current research records map to a sector or index (expired records are left out).</div>'
-    def trend(k):
-        cs = CLUSTER_STATES.get(k.split(" ", 1)[1]) if k.startswith("sector ") else None
-        return f'{STATE_LABEL.get(cs["state"], cs["state"])}, {esc(cs["direction"])}' if cs else "n/a"
-    body = "".join(f'<tr><td>{esc(k)}</td><td>{g["up"]}</td><td>{g["down"]}</td><td>{g["neutral"] + g["relative"]}</td><td>{g["total"]}</td><td>{trend(k)}</td>'
-                   f'<td>{g["undated"]} of {g["total"]} without an expiry date</td></tr>' for k, g in rows)
-    return ('<table class="rp"><thead><tr><th>Sector or index</th><th>Up</th><th>Down</th><th>Neutral / relative</th><th>Total</th><th>Price trend of the cluster</th><th>Expiry</th></tr></thead>'
-            f"<tbody>{body}</tbody></table>"
-            f'<p class="lead">Counts of research highlight records per sector or index as of {today.isoformat()}; records whose expiry date has passed are left out. '
-            f'Source: Machine C records (resolved.json joined to highlights.json), {rp["files"]} folder(s). Research is a pressure signal, not a score: it never enters the numbers above.</p>')
-
-
 LEGEND = f"""<ul>
 <li><b>State of a score</b> (0 to 100, higher is more supportive): Favorable at {FAVORABLE:.0f} or above, Unfavorable at {UNFAVORABLE:.0f} or below, Neutral between. These are the D3 default cut points, <b>proposed, not decided by the owner</b> (see docs/machine-a/decision-d3-bands.html).</li>
 <li><b>Risk budget</b> is judged against its own history: upper quarter favorable, lower quarter unfavorable. Usable budget = base budget times the regime scaler.</li>
@@ -881,94 +813,11 @@ LEGEND = f"""<ul>
 <li><b>No live data</b>: every input of the module is seed data; its score is shown as "seed" and has no state. <b>Seed data</b> = placeholder series, not refreshed live (last observation date shown).</li>
 <li><b>Stale</b>: the build flagged it, or the last observation is older than {OBS_LIMIT_DAYS['D']} days (daily), {OBS_LIMIT_DAYS['W']} (weekly) or {OBS_LIMIT_DAYS['M']} (monthly series).</li>
 <li><b>Lines</b>: dark solid = live weekly rows; grey = backfilled weeks recomputed from stored data; dotted = seed data. Dashed horizontal lines in a spark mark {FAVORABLE:.0f} and {UNFAVORABLE:.0f}. Dot = today, filled by state.</li>
-<li>Colour is never the only signal: every state has a word. No red-amber-green lights (decision DD-02).</li></ul>"""
+<li>Colour is never the only signal: every state has a word. Colour never stands alone (decision DD-02): blue, grey and brown always come with a word.</li></ul>"""
 
 
-def build_page(frames: dict, wh: dict, raw: dict[str, pd.Series], research: dict | None, sector_note: str, sector_ents: list[dict],
-               today: dt.date, generated: str) -> str:
-    stored = wh.get("stored")
-    origins = week_origins(list(frames["budget"]["as_of_date"]), frames["budget"], stored)
-    mods, series = build_entities(frames, wh, origins)
-    hd = build_headline(frames, mods, series, origins)
-    if sector_ents:
-        hd["sector_counts"] = dict(n=len(sector_ents), **{s: sum(1 for e in sector_ents if e["state"] == s) for s in SECTOR_RANK})
-    all_ents = mods + series + sector_ents
-    t0, t1 = frames["budget"]["as_of_date"].min(), frames["budget"]["as_of_date"].max()
-    as_of = pd.Timestamp(hd["as_of"])
-    age = (pd.Timestamp(today) - as_of).days
-    banners = []
-    if age > PAGE_STALE_DAYS:
-        banners.append(f"Stale page: the newest week is {hd['as_of']}, {age} days before {today.isoformat()}. Run the weekly pipeline.")
-    if stored is None:
-        banners.append("Warehouse not available: live versus backfilled weeks, sources and last observation dates cannot be shown.")
-    if wh.get("raw_last") and wh["raw_last"] > hd["as_of"]:
-        banners.append(f"The warehouse holds raw data up to {wh['raw_last']}, newer than this page's newest scored week {hd['as_of']}: rebuild the history (python -I -m ipos.history.build).")
-    if hd["n_placeholder"]:
-        banners.append(f"{hd['n_placeholder']} of {hd['n_series']} inputs are seed data (not live); modules built only on them show no state.")
-    n_live_weeks = sum(1 for v in origins.values() if v == "live")
-    n_bf = sum(1 for v in origins.values() if v == "backfill")
-    banner_html = "".join(f'<div class="banner">{esc(b)}</div>' for b in banners)
-
-    by_mod: dict[str, list[dict]] = {}
-    for sdt in series:
-        by_mod.setdefault(sdt["parent"], []).append(sdt)
-    hdr = ('<div class="row hd"><div>Force</div><div>State today</div><div>4 weeks</div><div>13 weeks</div><div>History (full)</div>'
-           '<div>Last obs</div><div>Flags</div></div>')
-    macro_rows = []
-    for mo in mods:
-        kids = sorted(by_mod.get(mo["extra"]["mid"], []), key=lambda k: k["label"])
-        macro_rows.append(f'<details class="mod"><summary>{entity_row(mo, t0, t1, summary=True)}</summary>'
-                          + "".join(entity_row(k, t0, t1) for k in kids) + "</details>")
-    macro = f'<div class="table">{hdr}{"".join(macro_rows)}</div>'
-
-    chg = what_changed(hd, mods + series + sector_ents)
-    chg_html = ('<ul class="changes">' + "".join(f'<li><a href="#{esc(i["link"])}">{esc(i["text"])}</a></li>' for i in chg) + "</ul>") if chg else \
-        '<div class="empty">No state flips and no move of 3 points or more in the latest week.</div>'
-
-    dets = [f'<section class="detail" id="d-budget"><h3>Risk budget <small>base and usable</small></h3>'
-            f'<dl><dt>Base budget now</dt><dd>{hd["base"]:.1f} on {esc(hd["as_of"])}; own history quarters {hd["q1"]:.1f} / {hd["q3"]:.1f} (state: {STATE_LABEL[hd["budget_state"]]})</dd>'
-            f'<dt>Usable budget</dt><dd>{hd["scaled"]:.1f} = base × regime scaler {hd["scaler"]:.2f}</dd>'
-            f'<dt>Source</dt><dd>history/budget_history.csv and regime_history.csv (built by ipos.history.build from the warehouse), as of {esc(hd["as_of"])}</dd>'
-            f'<dt>Why it moved</dt><dd>{esc(hd["chg"][4]["reason"])}<br>{esc(hd["chg"][13]["reason"])}</dd></dl>'
-            + line_chart_svg(hd["base_dates"], [dict(vals=hd["base_vals"], cls=hd["base_cls"]), dict(vals=hd["scaled_vals"], cls=["ph"] * len(hd["scaled_vals"]), css="scaled")],
-                             (0, 100), bands=False, hlines=[(hd["q1"], f'own lower quarter {hd["q1"]:.1f}'), (hd["q3"], f'own upper quarter {hd["q3"]:.1f}')],
-                             title="Risk budget history, base (solid) and usable (dotted)")
-            + '<p class="legend-line">Solid = base budget; dotted = usable budget (after the regime scaler). Dashed lines = quarters of the base budget\'s own history.</p>'
-            '<p class="back"><a href="#top">↑ top</a></p></section>',
-            f'<section class="detail" id="d-regime"><h3>Regime <small>by week</small></h3>'
-            f'<dl><dt>Now</dt><dd>{esc(hd["regime"])} since {esc(hd["regime_since"])} ({hd["regime_weeks"]} weeks), confidence {hd["regime_conf"]:.0f}/100</dd>'
-            f'<dt>Source</dt><dd>history/regime_history.csv (stored regime of each week)</dd></dl>'
-            + regime_strip_svg(hd["regime_dates"], hd["regime_labels"], 760, 22)
-            + '<p class="legend-line"><span class="pill st-favorable">TRENDY</span> blue · <span class="pill st-neutral">CHOPPY</span> grey · <span class="pill st-unfavorable">UNCERTAIN</span> orange</p>'
-            '<p class="back"><a href="#top">↑ top</a></p></section>']
-    for mo in mods:
-        dets.append(detail_entity(mo, by_mod.get(mo["extra"]["mid"], []), None, _origin_note(mo, origins)))
-    for sdt in series:
-        dets.append(detail_entity(sdt, [], raw.get(sdt["extra"]["sid"]), _origin_note(sdt, origins)))
-    for se in sector_ents:
-        dets.append(detail_sector(se))
-
-    foot = (f"Generated {esc(generated)} · data as of {esc(hd['as_of'])} · history {esc(_wk(t0))} to {esc(_wk(t1))}: "
-            f"{n_live_weeks} live weekly rows, {n_bf} backfilled weeks" + (" (origin unknown without warehouse)" if stored is None and not n_bf else "") +
-            ". Code computes every number; this page only draws them. IPOS never trades.")
-    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>Machine A trends</title><style>{CSS}</style></head><body><main id="top">'
-            f'<header class="top"><h1>Machine A trends: what is favorable, what is not, which way is it moving</h1>'
-            f'<div class="lead">Data as of <b>{esc(hd["as_of"])}</b> · weekly · history from {esc(_wk(t0))} · <a href="dashboard.html">full dashboard</a></div>'
-            f'<nav class="jump"><a href="#macro">Macro forces</a><a href="#sectors">Sectors</a><a href="#research">Research pressure</a><a href="#changed">What changed</a><a href="#legend">Rules</a></nav></header>'
-            f'{banner_html}{headline_html(hd, t0, t1)}'
-            f'<h2 id="macro">Macro forces</h2><p class="lead">One row per module; click the row to see its inputs, click a name for its chart and source.</p>{macro}'
-            f'<h2 id="sectors">Sectors and industries</h2>{sectors_html(sector_ents, sector_note, t0, t1)}'
-            f'<h2 id="research">Research pressure</h2>{_research_html(research, today)}'
-            f'<h2 id="changed">What changed this week</h2>{chg_html}'
-            f'<h2 id="legend">Rules and legend</h2><div class="legend">{LEGEND}</div>'
-            f'<h2>Details</h2>{"".join(dets)}'
-            f'<p class="lead">{foot}</p></main></body></html>')
-
-
-CLUSTER_STATES: dict[str, dict] = {}  # portfolio cluster id -> latest state of ipos.sectors, filled by load_sector_entities
 SECTOR_RANK = {"unfavorable": 0, "neutral": 1, "favorable": 2}
-SECTOR_GROUPS = [("us_sector", "US sectors (relative to the S&P 500)"), ("us_industry", "US industries (relative to the S&P 500)"),
+SECTOR_GROUPS = [("cluster", "Portfolio clusters (mean score of their sectors)"), ("us_sector", "US sectors (relative to the S&P 500)"), ("us_industry", "US industries (relative to the S&P 500)"),
                  ("eu_sector", "European sectors (relative to the STOXX Europe 600)"), ("crypto_asset", "Crypto assets (relative to the S&P 500)")]
 SECTOR_NOT_BUILT = ("Sector and industry data is not built yet (no sector_weekly table in the warehouse). This section fills when "
                     "python -I -m ipos.sectors has run; no placeholder rows are drawn.")
@@ -1004,11 +853,10 @@ def load_sector_entities(db_path: Path | None) -> tuple[list[dict], str]:
             return [], SECTOR_NOT_BUILT
         dim = con.execute("select sector_id,source_type,ticker,benchmark_id,status,stale,error,weeks,last_week from sector_dim").fetchdf().set_index("sector_id")
         hist = con.execute("select sector_id, week_end, rs, score, state from sector_weekly order by 1,2").fetchdf()
-        clusters = {}
+        clusters_hist = pd.DataFrame()
         if "cluster_weekly" in tabs:
-            cw = con.execute("select cluster_id, state, direction, week_end from cluster_weekly "
-                             "qualify row_number() over (partition by cluster_id order by week_end desc) = 1").fetchall()
-            clusters = {r[0]: dict(state=r[1], direction=r[2], week=_wk(r[3])) for r in cw}
+            clusters_hist = con.execute("select cluster_id, week_end, n_sectors, score_mean, n_favorable, n_unfavorable, state, direction "
+                                        "from cluster_weekly order by 1,2").fetchdf()
         obs = {}
         if "sector_price_weekly" in tabs:
             obs = dict(con.execute("select sector_id, max(last_obs_date) from sector_price_weekly group by 1").fetchall())
@@ -1037,7 +885,7 @@ def load_sector_entities(db_path: Path | None) -> tuple[list[dict], str]:
         if pd.Timestamp(r.week_end) < newest:
             flags.append(f"newest row {_wk(r.week_end)}")
         lo_obs = obs.get(r.sector_id)
-        e = dict(id=f"x-{r.sector_id}", label=r.sector_id, kind="sector" if str(r.grp).endswith("sector") else "industry",
+        e = dict(id=f"t-x-{r.sector_id}", label=r.sector_id, kind="sector" if str(r.grp).endswith("sector") else "industry",
                  parent=str(r.grp), score=float(r.score), score_txt=f"{float(r.score):+.0f}", as_of=_wk(r.week_end), live=not flags,
                  note=str(r.name), flags=flags, last_obs=_wk(lo_obs) if lo_obs is not None and not isnan(lo_obs) else _wk(r.week_end),
                  source=f"{d['source_type']} {d['ticker']} vs {d['benchmark_id']}" if d is not None else "", dates=[_wk(x) for x in g["week_end"]],
@@ -1056,9 +904,42 @@ def load_sector_entities(db_path: Path | None) -> tuple[list[dict], str]:
         e["sub"] = (f'{esc(r.name)} · relative strength vs {esc(e["extra"]["benchmark"])}: {esc(r.direction)} (8 weeks) · '
                     f'{r.weeks_in_state} weeks in this state')
         out.append(e)
-    CLUSTER_STATES.clear()
-    CLUSTER_STATES.update(clusters)
+    out.extend(_cluster_entities(clusters_hist))
     return out, ""
+
+
+def _cluster_entities(ch: pd.DataFrame) -> list[dict]:
+    """Portfolio clusters (cluster_weekly): same row format; state and direction are the stored ones, line = mean sector score."""
+    out = []
+    if ch is None or ch.empty:
+        return out
+    ch = ch.copy()
+    ch["week_end"] = pd.to_datetime(ch["week_end"])
+    for cid, g in ch.groupby("cluster_id"):
+        g = g.sort_values("week_end")
+        g = g[g["state"].notna()]
+        if g.empty:
+            continue
+        last = g.iloc[-1]
+
+        def state_ago(h):
+            s = g[g["week_end"] <= last["week_end"] - pd.Timedelta(days=7 * h)]
+            return str(s.iloc[-1]["state"]) if len(s) else None
+        sc = [None if isnan(v) else float(v) for v in g["score_mean"]]
+        e = dict(id=f"t-c-{cid}", label=str(cid), kind="cluster", parent="cluster", score=float(last["score_mean"]), score_txt=f"{float(last['score_mean']):+.1f}",
+                 as_of=_wk(last["week_end"]), live=True, note=f"{int(last['n_sectors'])} sectors: {int(last['n_favorable'])} favorable, {int(last['n_unfavorable'])} unfavorable",
+                 flags=[], last_obs=_wk(last["week_end"]), source="cluster_weekly (mean score of its sectors)", dates=[_wk(x) for x in g["week_end"]],
+                 scores=sc, classes=["live"] * len(sc), spark_vals=[None if v is None else 100.0 * (v + 4) / 8 for v in sc],
+                 state=str(last["state"]), state_prev=str(g.iloc[-2]["state"]) if len(g) > 1 else str(last["state"]), state_4w=state_ago(4),
+                 d1=None, d4=None, d13=None, dir4="na", dir13="na", dir8=str(last["direction"]),
+                 extra=dict(group="cluster", region="", clusters=str(cid), weeks_in_state=0, direction=str(last["direction"]), state_13w=state_ago(13),
+                            hist_score=sc, benchmark="", rs=float("nan"), mom13=float("nan"), mom26=float("nan"), z13=0.0, z26=0.0, pct_vs_ma40=float("nan"),
+                            rs_pctl=float("nan")))
+        e["cell4"] = _state_move(e["state"], e["state_4w"], 4)
+        e["cell13"] = _state_move(e["state"], e["extra"]["state_13w"], 13)
+        e["sub"] = f'{esc(e["note"])} · direction {esc(last["direction"])}'
+        out.append(e)
+    return out
 
 
 def sectors_html(ents: list[dict], note: str, t0, t1) -> str:
@@ -1077,7 +958,7 @@ def sectors_html(ents: list[dict], note: str, t0, t1) -> str:
         c = {s: sum(1 for e in rows if e["state"] == s) for s in SECTOR_RANK}
 
         def names(s):
-            return ", ".join(f'{e["label"]} ({short_name(e["note"])})' for e in rows if e["state"] == s) or "none"
+            return ", ".join(e["label"] if e["kind"] == "cluster" else f'{e["label"]} ({short_name(e["note"])})' for e in rows if e["state"] == s) or "none"
         body = "".join(entity_row(e, t0, t1) for e in rows)
         blocks.append(f'<details class="mod grp"><summary><div class="grp-head"><b>{esc(title)}</b>'
                       f'<span class="pill st-favorable">{c["favorable"]} favorable</span><span class="pill st-neutral">{c["neutral"]} neutral</span>'
@@ -1088,7 +969,27 @@ def sectors_html(ents: list[dict], note: str, t0, t1) -> str:
             f'The direction columns show how the stored state changed.</p><div class="table">{"".join(blocks)}</div>')
 
 
+def research_lane(e: dict) -> str:
+    if not e.get("markers"):
+        return ""
+    chart = line_chart_svg(e["dates"][-52:], [], (0, 100), bands=True, h=190, title=f"{e['label']} research markers", markers=e["markers"])
+    return f'<h4>Research markers (0 to 100 favorable scale, at the date said)</h4>{chart}{markers_table(e)}'
+
+
+def detail_cluster(e: dict) -> str:
+    ex = e["extra"]
+    facts = [("State now", f'{STATE_LABEL[e["state"]]}, mean sector score {e["score_txt"]} on {esc(e["as_of"])}; direction {esc(ex["direction"])}'),
+             ("Made of", esc(e["note"])), ("Source", esc(e["source"])), ("Earlier states", f'4 weeks ago {esc(e["state_4w"] or "n/a")}, 13 weeks ago {esc(ex["state_13w"] or "n/a")}')]
+    dl = "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in facts)
+    sc = line_chart_svg(e["dates"], [dict(vals=e["scores"], cls=e["classes"])], (-4.5, 4.5), bands=False, h=170,
+                        hlines=[(1, "favorable from +1"), (-1, "unfavorable up to -1")], title=f"{e['label']} cluster score", unit=" (mean score)")
+    return (f'<section class="detail" id="{esc(e["id"])}"><h3>{esc(e["label"])} <small>cluster</small></h3><dl>{dl}</dl><h4>Mean sector score</h4>{sc}'
+            f'{research_lane(e)}<p class="back"><a href="#p0">↑ top</a></p></section>')
+
+
 def detail_sector(e: dict) -> str:
+    if e["kind"] == "cluster":
+        return detail_cluster(e)
     ex = e["extra"]
     facts = [("Name", esc(e["note"]) + f' ({esc(ex["group"])}, {esc(ex["region"])})'),
              ("State now", f'{STATE_LABEL[e["state"]]}, score {e["score_txt"]} on {esc(e["as_of"])}; {ex["weeks_in_state"]} weeks in this state'),
@@ -1111,46 +1012,199 @@ def detail_sector(e: dict) -> str:
     sc = line_chart_svg(e["dates"], [dict(vals=ex["hist_score"], cls=e["classes"])], (-4.5, 4.5), bands=False, h=140,
                         hlines=[(2, "favorable from +2"), (-2, "unfavorable up to -2")], title=f"{e['label']} sector score", unit=" (score)")
     return (f'<section class="detail" id="{esc(e["id"])}"><h3>{esc(e["label"])} <small>{esc(e["kind"])}</small></h3><dl>{dl}</dl>'
-            f'<h4>Relative strength against the benchmark</h4>{rsc}<h4>Sector score (-4 to +4)</h4>{sc}'
+            f'<h4>Relative strength against the benchmark</h4>{rsc}<h4>Sector score (-4 to +4)</h4>{sc}{research_lane(e)}'
             f'<p class="legend-line">All weeks are recomputed from the stored price history each run. Hover a point for its value.</p>'
-            f'<p class="back"><a href="#top">↑ top</a></p></section>')
+            f'<p class="back"><a href="#p0">↑ top</a></p></section>')
 
 
-def build_trends(history_dir=DEFAULT_HISTORY, db_path=DEFAULT_DB, out_path=DEFAULT_OUT, records_dir=DEFAULT_RECORDS,
-                 today: dt.date | None = None) -> Path:
+CSS_SECTION = """
+.tr{font-size:13px;color:#1f2933;--fav:#1f5a96;--fav-bg:#dfeaf5;--unf:#9a4a0a;--unf-bg:#f6e4d2;--neu:#5b6674;--neu-bg:#e8ebef;--nod:#7a8594;--nod-bg:#f0f1f3;--warn:#7a4a12;--warn-bg:#fbf3e6;--line:#d9dee4;--card:#fff;--ink:#1f2933;--mut:#5b6674;--band:#c8cfd8;--ink2:#7e8a98;--mk-ring:#1f2933}
+.tr a{color:#1f5a96}.tr h3{font-size:14px;margin:16px 0 4px}.tr h4{font-size:12.5px;margin:12px 0 4px}.tr .lead,.tr .sub,.tr .why,.tr .legend-line{color:#5b6674;font-size:12px}
+.tr .head{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}
+.tr .tile{flex:1 1 280px;border:1px solid var(--line);border-left:6px solid var(--band);border-radius:4px;padding:8px 12px}
+.tr .tile.b-favorable{border-left-color:var(--fav)}.tr .tile.b-unfavorable{border-left-color:var(--unf)}
+.tr .tile h3{margin:0 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:400}.tr .tile h3 a{color:#5b6674;text-decoration:none}
+.tr .big{font-size:24px;font-weight:600;line-height:1.2}.tr .big small{font-size:12px;font-weight:400;color:var(--mut)}
+.tr .big.r-trendy-t{color:var(--fav)}.tr .big.r-choppy-t{color:var(--neu)}.tr .big.r-uncertain-t{color:var(--unf)}
+.tr table.chg{border-collapse:collapse;margin-top:6px;width:100%;font-size:12px}.tr .chg th{text-align:left;font-weight:600;padding:2px 8px 0 0;white-space:nowrap}.tr .chg td{padding:2px 8px 0 0}.tr .chg tr.why td{color:var(--mut);font-size:11.5px;padding-bottom:4px}
+.tr .bal{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0 5px}
+.tr .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;border:1px solid transparent;white-space:nowrap}.tr .pill .sc{font-weight:700;margin-left:3px}
+.tr .st-favorable{background:var(--fav-bg);color:var(--fav);border-color:var(--fav)}.tr .st-unfavorable{background:var(--unf-bg);color:var(--unf);border-color:var(--unf)}
+.tr .st-neutral{background:var(--neu-bg);color:var(--neu);border-color:var(--line)}.tr .st-nodata{background:var(--nod-bg);color:var(--nod);border:1px dashed var(--nod)}
+.tr .table{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.tr .row{display:grid;grid-template-columns:minmax(170px,1.7fr) 130px 92px 92px 160px 120px minmax(90px,1fr);gap:8px;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}
+.tr .row.hd{border-top:0;background:var(--nod-bg);font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+.tr .row-series,.tr .row-industry{background:transparent}.tr .row-series{padding-left:26px}.tr .row .sub{font-size:11.5px}
+.tr .c-name a{font-weight:600;text-decoration:none}.tr .c-name a:hover{text-decoration:underline}
+.tr .dir{display:flex;flex-direction:column;line-height:1.15}.tr .dir small{color:var(--mut);font-size:11px}.tr .dir-improving b{color:var(--fav)}.tr .dir-worsening b{color:var(--unf)}.tr .dir-stable b{color:var(--neu)}
+.tr .obs{font-size:12px;white-space:nowrap}.tr .na{color:var(--mut)}.tr .flag{display:inline-block;font-size:11px;border-radius:3px;padding:1px 6px;margin:1px 3px 1px 0;background:var(--warn-bg);color:var(--warn)}
+.tr .sc.ghost{color:var(--nod);font-size:12px;margin-left:6px}
+.tr details.mod>summary{list-style:none;cursor:pointer}.tr details.mod>summary::-webkit-details-marker{display:none}
+.tr details.mod>summary .c-name a:before{content:"\\25B8  ";color:var(--mut)}.tr details.mod[open]>summary .c-name a:before{content:"\\25BE  "}
+.tr .grp>summary .grp-head{padding:8px 10px;border-top:1px solid var(--line)}.tr .grp-head b{margin-right:10px}.tr .grp-head .pill{margin-right:5px}
+.tr .grp>summary .grp-head:before{content:"\\25B8  ";color:var(--mut)}.tr .grp[open]>summary .grp-head:before{content:"\\25BE  "}
+.tr .spark,.tr .chart{display:block;max-width:100%}.tr .spark .band{stroke:var(--band);stroke-width:.6;stroke-dasharray:2 2}
+.tr .ln-live{fill:none;stroke:var(--ink);stroke-width:1.9}.tr .ln-bf{fill:none;stroke:var(--ink2);stroke-width:1.3}.tr .ln-ph{fill:none;stroke:var(--nod);stroke-width:1.3;stroke-dasharray:2 3}
+.tr .dot.st-favorable{fill:var(--fav)}.tr .dot.st-unfavorable{fill:var(--unf)}.tr .dot.st-neutral{fill:var(--neu)}.tr .dot.st-nodata{fill:#fff;stroke:var(--nod);stroke-width:1.2}
+.tr .mkdot{stroke:#1f2933;stroke-width:.6}
+.tr .chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:4px}.tr .chart .grid{stroke:var(--line);stroke-width:.7}.tr .chart .hl{stroke:var(--ink2);stroke-width:.8;stroke-dasharray:4 3}
+.tr .chart .band-fav{fill:var(--fav-bg);opacity:.55}.tr .chart .band-unf{fill:var(--unf-bg);opacity:.7}.tr .chart .axl{fill:var(--mut);font-size:10px}.tr .chart .hov{fill:transparent}.tr .chart .hov:hover{fill:var(--ink)}
+.tr .chart .ln-live,.tr .chart .ln-bf{stroke-width:1.6}
+.tr .mk{stroke-width:1}.tr .mkn{font-size:8.5px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#1f2933;stroke-width:1.6px;pointer-events:none}.tr .mko{font-size:10px;fill:var(--ink);pointer-events:none}
+.tr .mkg:hover .mk{stroke-width:3}.tr .mkv{display:inline-block;min-width:26px;text-align:center;border-radius:9px;color:#fff;font-weight:700;padding:0 5px;text-shadow:0 0 2px #1f2933}
+.tr .chip{display:inline-block;margin:2px 4px 0 0;font-size:11px;border-radius:9px;padding:0 8px;border:1px solid var(--line);color:var(--mut);background:#fff}
+.tr .chip.al-favorable{background:var(--fav-bg);color:var(--fav);border-color:var(--fav);font-weight:600}.tr .chip.al-unfavorable{background:var(--unf-bg);color:var(--unf);border-color:var(--unf);font-weight:600}
+.tr .row.alert{box-shadow:inset 4px 0 0 var(--band)}.tr .row.alert.al-unfavorable{box-shadow:inset 4px 0 0 var(--unf);background:#fdf8f3}.tr .row.alert.al-favorable{box-shadow:inset 4px 0 0 var(--fav);background:#f5f9fd}
+.tr .strip{display:block;margin-top:5px;max-width:100%;border-radius:3px}.tr .r-trendy{fill:#7aa9d2}.tr .r-choppy{fill:#b6bdc7}.tr .r-uncertain{fill:#d9a066}
+.tr .detail{border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin:10px 0;background:#fff}.tr .detail:target{outline:2px solid var(--fav)}
+.tr .detail dl{display:grid;grid-template-columns:140px 1fr;gap:2px 12px;font-size:12.5px;margin:4px 0 8px}.tr .detail dt{color:var(--mut)}.tr .detail dd{margin:0}.tr .detail small{color:var(--mut);font-weight:400}.tr .back{margin:6px 0 0;font-size:12px}
+.tr .empty{border:1px dashed var(--nod);border-radius:4px;padding:10px 12px;color:var(--mut)}
+.tr ul.changes{border:1px solid var(--line);border-radius:4px;margin:0;padding:4px 12px 4px 28px}.tr ul.changes li{margin:4px 0}.tr li.rs a{font-weight:600}
+.tr table.rp{border-collapse:collapse;width:100%;border:1px solid var(--line);font-size:12px}.tr .rp th,.tr .rp td{padding:4px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}.tr .rp th{background:var(--nod-bg);color:var(--mut);font-size:11px;text-transform:uppercase}
+.tr .rp tr.exp td{opacity:.55}.tr .rp tr.al-row.al-unfavorable td{background:#fdf8f3}.tr .rp tr.al-row.al-favorable td{background:#f5f9fd}
+.tr .legend ul{margin:4px 0;padding-left:20px}.tr .legend li{margin:3px 0}
+.tr details.fold>summary{cursor:pointer;font-weight:600;margin:12px 0 4px}
+@media (max-width:820px){
+ .tr .row{grid-template-columns:1.4fr 1fr 1fr;gap:5px 10px}.tr .row.hd{display:none}.tr .row .c-name{grid-column:1/-1}.tr .row .c-spark{grid-column:1/3}.tr .row .c-obs{grid-column:3}.tr .row .c-flags{grid-column:1/-1}
+ .tr .row-series{padding-left:12px}.tr .c-d4:before,.tr .c-d13:before,.tr .c-obs:before{content:attr(data-l);display:block;font-size:10px;color:var(--mut);text-transform:uppercase}
+ .tr .detail dl{grid-template-columns:1fr}.tr .detail dt{margin-top:3px}}
+"""
+
+JS_SECTION = """(function(){function o(){var h=location.hash;if(!h||h.indexOf('#t-')!==0)return;var el=document.getElementById(h.slice(1));
+while(el){if(el.tagName==='DETAILS')el.open=true;el=el.parentElement;}var t=document.getElementById(h.slice(1));if(t)t.scrollIntoView();}
+window.addEventListener('hashchange',o);o();})();"""
+
+MARKER_KINDS = {"module": {"module"}, "series": {"series", "index"}, "sector": {"sector"}, "industry": {"sector"}, "cluster": {"cluster"}}
+
+
+def entity_target(e: dict) -> tuple[str, set[str]]:
+    if e["kind"] == "module":
+        return e["extra"]["mid"], MARKER_KINDS["module"]
+    if e["kind"] == "series":
+        return e["extra"]["sid"], MARKER_KINDS["series"]
+    return e["label"], MARKER_KINDS.get(e["kind"], set())
+
+
+def attach_markers(ents: list[dict], mk: dict | None) -> None:
+    """Put each row's research markers and its consensus chip data on the row (nothing when there is no markers file)."""
+    for e in ents:
+        e["markers"], e["cons"] = [], None
+        if not mk:
+            continue
+        tid, kinds = entity_target(e)
+        ms = mkr.for_target(mk, {tid}, kinds)
+        e["markers"] = ms
+        kinds_found = {m["kind"] for m in ms}
+        e["cons"] = mkr.consensus(ms, mk["consensus"].get((next(iter(kinds_found)), tid)) if len(kinds_found) == 1 else None)
+
+
+def build_section(frames: dict, wh: dict, raw: dict[str, pd.Series], mk: dict | None, sector_note: str, sector_ents: list[dict],
+                  today: dt.date) -> dict:
+    """The trend panel for the dashboard: {"css", "how", "data_date", "body", "js"}; ``body`` goes inside a dashboard panel."""
+    stored = wh.get("stored")
+    origins = week_origins(list(frames["budget"]["as_of_date"]), frames["budget"], stored)
+    mods, series = build_entities(frames, wh, origins)
+    hd = build_headline(frames, mods, series, origins)
+    ents = mods + series + sector_ents
+    attach_markers(ents, mk)
+    hd["sector_counts"] = (dict(n=len([e for e in sector_ents if e["kind"] != "cluster"]),
+                                **{s: sum(1 for e in sector_ents if e["kind"] != "cluster" and e["state"] == s) for s in SECTOR_RANK})
+                           if any(e["kind"] != "cluster" for e in sector_ents) else None)
+    t0 = min([frames["budget"]["as_of_date"].min()] + [pd.Timestamp(e["dates"][0]) for e in sector_ents])
+    t1 = frames["budget"]["as_of_date"].max()
+    age = (pd.Timestamp(today) - pd.Timestamp(hd["as_of"])).days
+    banners = []
+    if age > PAGE_STALE_DAYS:
+        banners.append(f"Stale data: the newest week is {hd['as_of']}, {age} days before {today.isoformat()}. Run the weekly pipeline.")
+    if stored is None:
+        banners.append("Warehouse not available: live versus backfilled weeks, sources and last observation dates cannot be shown.")
+    if wh.get("raw_last") and wh["raw_last"] > hd["as_of"]:
+        banners.append(f"The warehouse holds raw data up to {wh['raw_last']}, newer than the newest scored week {hd['as_of']}: rebuild the history (python -I -m ipos.history.build).")
+    if hd["n_placeholder"]:
+        banners.append(f"{hd['n_placeholder']} of {hd['n_series']} inputs are seed data (not live); modules built only on them show no state.")
+    banner_html = "".join(f'<p class="warn">{esc(b)}</p>' for b in banners)
+
+    by_mod: dict[str, list[dict]] = {}
+    for s_ in series:
+        by_mod.setdefault(s_["parent"], []).append(s_)
+    hdr = ('<div class="row hd"><div>Force</div><div>State today</div><div>4 weeks</div><div>13 weeks</div><div>History (full)</div>'
+           '<div>Last obs</div><div>Flags</div></div>')
+    macro_rows = []
+    for mo in mods:
+        kids = sorted(by_mod.get(mo["extra"]["mid"], []), key=lambda k: k["label"])
+        macro_rows.append(f'<details class="mod"><summary>{entity_row(mo, t0, t1, summary=True)}</summary>'
+                          + "".join(entity_row(k, t0, t1) for k in kids) + "</details>")
+    macro = f'<div class="table">{hdr}{"".join(macro_rows)}</div>'
+
+    chg = what_changed(hd, ents)
+    alerts = [dict(kind="research", link=e["id"], text=f"{e['cons']['sources']} research sources aligned {e['cons']['aligned']} on {e['label']} "
+                                                       f"({e['cons']['n']} markers, mean {e['cons']['mean']:.0f})") for e in ents if mkr.is_alert(e.get("cons"))]
+    chg = alerts + chg
+    chg_html = ('<ul class="changes">' + "".join(f'<li class="{"rs" if i["kind"] == "research" else ""}"><a href="#{esc(i["link"])}">{esc(i["text"])}</a></li>' for i in chg) + "</ul>") if chg else \
+        '<div class="empty">No state flips and no move of 3 points or more in the latest week.</div>'
+
+    ids = {}
+    for e in ents:
+        tid, kinds = entity_target(e)
+        for k in kinds:
+            ids[(k, tid)] = e["id"]
+    where = mkr.where_html(mk, lambda k, tid: ids.get((k, tid)))
+
+    dets = [f'<section class="detail" id="t-d-budget"><h3>Risk budget <small>base and usable</small></h3>'
+            f'<dl><dt>Base budget now</dt><dd>{hd["base"]:.1f} on {esc(hd["as_of"])}; own history quarters {hd["q1"]:.1f} / {hd["q3"]:.1f} (state: {STATE_LABEL[hd["budget_state"]]})</dd>'
+            f'<dt>Usable budget</dt><dd>{hd["scaled"]:.1f} = base × regime scaler {hd["scaler"]:.2f}</dd>'
+            f'<dt>Source</dt><dd>{esc(frames.get("source", "history"))}; as of {esc(hd["as_of"])}</dd>'
+            f'<dt>Why it moved</dt><dd>{esc(hd["chg"][4]["reason"])}<br>{esc(hd["chg"][13]["reason"])}</dd></dl>'
+            + line_chart_svg(hd["base_dates"], [dict(vals=hd["base_vals"], cls=hd["base_cls"]), dict(vals=hd["scaled_vals"], cls=["ph"] * len(hd["scaled_vals"]), css="scaled")],
+                             (0, 100), bands=False, hlines=[(hd["q1"], f'own lower quarter {hd["q1"]:.1f}'), (hd["q3"], f'own upper quarter {hd["q3"]:.1f}')],
+                             title="Risk budget history, base (solid) and usable (dotted)")
+            + '<p class="legend-line">Solid = base budget; dotted = usable budget (after the regime scaler). Dashed lines = quarters of the base budget\'s own history.</p>'
+            '<p class="back"><a href="#p0">↑ top</a></p></section>',
+            f'<section class="detail" id="t-d-regime"><h3>Regime <small>by week</small></h3>'
+            f'<dl><dt>Now</dt><dd>{esc(hd["regime"])} since {esc(hd["regime_since"])} ({hd["regime_weeks"]} weeks), confidence {hd["regime_conf"]:.0f}/100</dd>'
+            f'<dt>Source</dt><dd>{esc(frames.get("source", "history"))}; the live run replaces the recomputed regime in its weeks</dd></dl>'
+            + regime_strip_svg(hd["regime_dates"], hd["regime_labels"], 760, 22)
+            + '<p class="legend-line">TRENDY blue · CHOPPY grey · UNCERTAIN orange</p><p class="back"><a href="#p0">↑ top</a></p></section>']
+    for mo in mods:
+        dets.append(detail_entity(mo, by_mod.get(mo["extra"]["mid"], []), None, _origin_note(mo, origins)))
+    for s_ in series:
+        dets.append(detail_entity(s_, [], raw.get(s_["extra"]["sid"]), _origin_note(s_, origins)))
+    for se in sector_ents:
+        dets.append(detail_sector(se))
+
+    n_live_weeks = sum(1 for v in origins.values() if v == "live")
+    n_bf = sum(1 for v in origins.values() if v == "backfill")
+    foot = (f'<p class="lead">History {esc(_wk(t0))} to {esc(_wk(t1))}: {n_live_weeks} live weekly rows, {n_bf} backfilled weeks. '
+            f'Source: {esc(frames.get("source", "history"))}. Code computes every number; this panel only draws them.</p>')
+    body = (f'{banner_html}<div class="tr">{headline_html(hd, t0, t1)}'
+            f'<h3 id="t-macro">Macro forces</h3><p class="lead">One row per module; click a row for its inputs, a name for its chart, source and date.</p>{macro}'
+            f'<h3 id="t-sectors">Sectors, industries and portfolio clusters</h3>{sectors_html(sector_ents, sector_note, t0, t1)}'
+            f'<h3 id="t-research">Where research is</h3>{where}'
+            f'<h3 id="t-changed">What changed this week</h3>{chg_html}'
+            f'<details class="fold"><summary>Rules and legend</summary><div class="legend">{LEGEND}</div></details>'
+            f'<details class="fold" id="t-details"><summary>Details: chart, source and date for every row</summary>{"".join(dets)}</details>{foot}</div>')
+    return dict(css=CSS_SECTION, js=JS_SECTION, body=body, data_date=hd["as_of"], how=HOW_SECTION, as_of=hd["as_of"])
+
+
+HOW_SECTION = ("Each row is one force (macro module, sector, industry, portfolio cluster) with its state in words (Favorable / Neutral / Unfavorable), "
+               "the direction over 4 and 13 weeks, a line of its full history and the date of its last observation. Dark line = live weekly rows, "
+               "grey = backfilled weeks, dotted = seed data; dot = today, coloured by state. Small coloured dots/circles with a number = research "
+               "markers on the same 0 to 100 scale at the date said; a highlighted row means 2 or more sources agree. Rules are in the legend.")
+
+
+def load_section(history_dir=DEFAULT_HISTORY, db_path=DEFAULT_DB, markers_path=mkr.DEFAULT_PATH, base_dir: Path | None = None,
+                 today: dt.date | None = None) -> dict:
+    """Load everything the trend panel needs and build it. ``db_path`` is read-only; missing markers file -> "no research markers yet"."""
     today = today or dt.date.today()
     dbp = Path(db_path) if db_path else None
     frames = load_frames_warehouse(dbp)
     if frames is None:  # no backfill tables: the history CSVs written by ipos.history.build
         frames = load_frames(Path(history_dir))
-        frames["source"] = f"history CSVs in {history_dir}"
+        frames["source"] = "history CSVs written by ipos.history.build"  # no path: the page must not depend on where the CSVs sit
     wh = load_warehouse(dbp, frames["budget"]["as_of_date"].max())
     if frames.get("stored") is not None:
         wh["stored"] = frames["stored"]
     raw = raw_from_frames(frames) or load_raw_values(dbp, frames["budget"]["as_of_date"].min())
-    research = load_research_pressure(Path(records_dir) if records_dir else None, today)
+    mk = mkr.load(Path(markers_path) if markers_path else None, base_dir, Path.cwd())
     sector_ents, sector_note = load_sector_entities(dbp)
-    page = build_page(frames, wh, raw, research, sector_note, sector_ents, today, dt.datetime.now().strftime("%Y-%m-%d %H:%M"))
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(page, encoding="utf-8")
-    return out
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Build the Machine A trend page (one HTML file, no JavaScript).")
-    ap.add_argument("--history", default=str(DEFAULT_HISTORY))
-    ap.add_argument("--db", default=str(DEFAULT_DB), help="warehouse (read-only); 'none' to skip")
-    ap.add_argument("--out", default=str(DEFAULT_OUT))
-    ap.add_argument("--records", default=str(DEFAULT_RECORDS), help="Machine C records folder; 'none' to skip")
-    ap.add_argument("--today", default=None, help="override today's date (YYYY-MM-DD), for the stale-page check")
-    a = ap.parse_args(argv)
-    today = dt.date.fromisoformat(a.today) if a.today else None
-    out = build_trends(a.history, None if a.db.lower() == "none" else a.db, a.out,
-                       None if a.records.lower() == "none" else a.records, today)
-    print(f"wrote {out} ({out.stat().st_size / 1e6:.2f} MB)")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    return build_section(frames, wh, raw, mk, sector_note, sector_ents, today)

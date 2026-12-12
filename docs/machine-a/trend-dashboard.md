@@ -1,42 +1,45 @@
 ---
-title: "Machine A trend page: what is favorable, what is not, which way is it moving"
-as_of: 2026-12-11
-tags: [machine-a, dashboard, trends]
+title: "Machine A dashboard: P0 trend panel, state words and research markers"
+as_of: 2026-12-12
+tags: [machine-a, dashboard, trends, research-markers]
 ---
 
-# Trend page (`trends.html`)
+# Dashboard P0 (trend panel) and research markers
 
-**Command:** `.venv\Scripts\python.exe -I -m ipos.history.trends` writes `data/exports/machine-a/trends.html` (about 7 MB, inline SVG, no JavaScript, no network). Code: `ipos/history/trends.py`. Tests: `tests/test_history_trends.py`. Read-only on the warehouse; if a pipeline run holds the write lock the command retries for about a minute, then stops with a clear message.
+The dashboard stays the base: `.venv\Scripts\python.exe -I -m ipos.history.dashboard` writes `data/exports/machine-a/dashboard.html` (about 12 MB, one file, takes about 80 s). Owner feedback 2026-12-11: easier to read, do not overcorrect. So there is **no separate page**; P1 to P12 are unchanged except P3 titles. Code: `ipos/history/trends.py` (panel), `ipos/history/markers.py` (markers), `ipos/history/dashboard.py` (wiring). Tests: `tests/test_history_trends.py`. Screenshots: `docs/machine-a/screenshots/`.
 
-## Audit of the 12-panel `dashboard.html` (2026-12-11, from `ipos/history/dashboard.py`)
+## Before and after, per panel
 
-- Can read: risk budget over time (P2), 8 module small multiples (P3), 22-series heat strip (P5), data trust (P7), week replay (P8), placeholder marks everywhere.
-- Cannot read in 10 seconds: no explicit favorable or unfavorable word (only a light 40/60 ribbon "D3 default"); direction is a hover number, not a label; no sectors or industries; no list of what changed; stale data shows as a hatch or tag inside a panel; 8 MB with 12 panels.
-- Dates and sources are present per panel. They are not on each tile.
+| Panel | Before | After | Why easier |
+|---|---|---|---|
+| P0 (new, top) | none | Headline (regime, usable budget, change vs 4 and 13 weeks with computed reason, counts), one row per module (state word, 4 and 13 week direction, full-history line, last obs date, flags), sectors, industries and clusters, "Where research is", "What changed this week", legend, details | The answer to "what is favorable, what is not, which way" in one place, with date and source behind every row (`after-p0-top.jpg`) |
+| P1 | cells with numbers | unchanged | P0 carries the words; P1 stays the number strip |
+| P2 | budget and contributions | unchanged | |
+| P3 | 8 line charts, "4w / 12w" arrows | titles add the state in words ("Favorable 69", "No live data"; replay updates it); research markers on each chart; click opens the record (`after-p3-markers.jpg`, `before-p3.jpg`) | The line no longer has to be compared to the grey 40 to 60 band by eye; research is on the same chart |
+| P4, P5, P7 to P12 | unchanged | unchanged | not hard to read for the owner's question; kept |
+| P6 | research lane: ids, class, status (sparse, `before-p6.jpg`) | unchanged; research now lives in P0 and P3 | the lane has 3 e-mails and 7 items; markers carry 190 dated claims |
 
-## Sections, top to bottom
+## P0 rules (also in its legend)
 
-1. **Headline:** regime (since when, 4 and 13 weeks ago), usable risk budget = base x regime scaler, change versus 4 and 13 weeks with a computed reason (the two modules whose contribution moved most), count of favorable / neutral / unfavorable modules and sectors, live versus seed inputs.
-2. **Macro forces:** one row per module (state, 4 and 13 week direction, sparkline of the full history, oldest input date, flags); click a row for its inputs (same format). Weakest and strongest live input named.
-3. **Sectors and industries:** from the `sector-trends` tables (`v_sector_latest`, `sector_weekly`, `cluster_weekly`). State and direction are the stored ones of the sector rule (score -4..+4, favorable from +2); the page does not re-derive them. Direction columns show how the stored state changed 4 and 13 weeks ago. Sparkline = relative strength against the benchmark. Absent tables give "not built yet", never fake rows.
-4. **Research pressure:** per sector cluster and index, count of current Machine C records by direction (`resolved.json` joined to `highlights.json`); expired records are left out; undated ones are counted and said so. Cluster rows show the price trend of the cluster beside the count.
-5. **What changed this week:** regime change, state flips (modules, inputs, sectors), one-week moves of 3 points or more, budget move, then 4-week flips.
-6. **Details** (anchor of every name): score chart with history and the bands, source, last observation date, ingest date, raw value chart (inputs), inputs of a module, sector facts and charts.
+- State of a 0-100 score: Favorable at 60 and above, Unfavorable at 40 and below, else Neutral (D3 default A, **proposed, not decided**). The budget is judged against its own history (upper and lower quarter). No red-amber-green: blue, grey, brown plus a word.
+- Direction = score now minus score 4 or 13 weeks ago: improving at +6 / +12 or more, worsening at -6 / -12, else stable (budget +-3 / +-6).
+- A module whose inputs are all seed data shows "No live data" and no state. Stale: build flag, or last observation older than 10 / 21 / 62 days (daily / weekly / monthly); stale page after 9 days; a banner when the warehouse holds newer raw data than the scored history.
+- History: weeks of `agg_regime` are live runs (dark line); other weeks come from `backfill_*` (revised data, grey line, since 2010); seed data is dotted. Live-run values replace recomputed ones in their weeks. Without backfill tables the panel reads `history/*.csv`.
+- Sectors, industries and the 6 portfolio clusters: state and direction as stored by `ipos.sectors` (score -4..+4, favorable from +2; clusters from +1); the panel does not re-derive them. 4 and 13 week columns show how the stored state changed; the line is relative strength (clusters: mean sector score).
 
-## Rules (also in the page legend)
+## Research markers
 
-- State of a 0-100 score: favorable at 60 and above, unfavorable at 40 and below, else neutral. This is the D3 default A, **proposed, not decided** (`decision-d3-bands.html`). The budget is judged against its own history (upper quarter, lower quarter), as D3 recommends. No red-amber-green (DD-02): blue and orange plus a word.
-- Direction: score now minus score 4 / 13 weeks ago; improving at +6 / +12 points, worsening at -6 / -12 (about the median absolute move of module scores); budget +-3 / +-6. Improving always means more supportive.
-- A module with only seed inputs shows "No live data" and its score as "seed"; no state is claimed on seed data.
-- Stale input: build flag, seed lineage, or last observation older than 10 / 21 / 62 days (daily / weekly / monthly). Stale page: newest week more than 9 days old, or the warehouse holds raw data newer than the scored history.
-- Live versus backfilled: weeks in `agg_regime` are live runs (dark solid line); other weeks come from `backfill_*` (revised data, grey line); seed data is dotted. Live-run module scores and budget replace the recomputed ones in their weeks. Without backfill tables the page falls back to `data/exports/machine-a/history/*.csv`.
+Source: `data/private/machine-c/research_markers.json` (`python -I -m ipos.research.markers`, schema 1.0); the panel reads only that file. Missing file: "No research markers yet", nothing drawn.
+
+- A marker is a coloured circle with its 0-100 value (100 favorable) at its chart date; hollow = date is the ingest date; faint = expired; ring = outcome (solid thick = right, dashed = wrong). Hover: claim, source, date, expiry, quote, outcome. Click: the trace page of the record, else the PDF at its page.
+- Per row a chip: "N markers · S sources · mean M". Two or more independent sources aligned favorable or unfavorable highlight the row ("3 sources aligned unfavorable") and lead "What changed". One source is dimmed, never highlighted. Today no target has 2 sources, so no row is highlighted (the 146 records come from few documents).
+- Places: P0 rows (dots on the line), P0 details (circles with numbers, last 52 weeks larger, table of claims), P3 charts. Not yet: P5, P11 (index explorer).
+- "Where research is": target, markers, consensus, right / wrong / pending. Stock targets have no chart, so no link.
 
 ## Missing or open
 
 - D3 bands are not decided; thresholds are constants at the top of `trends.py`.
-- Backfill history starts 2010; HY_OAS and IG_OAS only 2024-12 (FRED window), so Credit shows a short line. Module membership changes by week (`n_series`).
-- Backfill rows are revised data, not what each week published; sectors have no live/backfill split (recomputed each run).
-- Module key-series weights are not on the page (not stored in `backfill_series`).
-- Research rows have no link to the macro series; index records show no trend state (only clusters do).
-- Not wired into the weekly run; `docs/machine-a/README.md` has no pointer yet (another session has uncommitted edits there).
-- Few live weeks are stored in `agg_*` so far; the dark live line is short until more weekly runs accumulate.
+- Credit history starts 2024-12 (FRED window). Backfill rows are revised data, not what each week published.
+- Markers on P5 and P11 charts; marker value does not enter any score (information only).
+- The dashboard's other panels force horizontal scroll on a phone (before and after); P0 has its own phone layout.
+- Not wired into the weekly run; the README index has no pointer (another session has uncommitted edits there).

@@ -1,0 +1,182 @@
+"""Research markers for the Machine A dashboard: read, summarise, draw (inline SVG).
+
+A marker is one piece of research on a target (module, series, index, sector, cluster, stock), placed at the date it was
+said, with a value on the dashboard's 0-100 favorable scale (100 favorable, 50 neutral, <=40 adverse, >=60 supportive).
+Writer: ``python -I -m ipos.research.markers`` -> ``data/private/machine-c/research_markers.json`` (schema_version 1.0,
+documented by that module). This module only reads that file; without it the page says "no research markers yet" and
+draws nothing. Code computes every number; the file's own ``consensus`` block is used when present.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import os
+from pathlib import Path
+
+DEFAULT_PATH = Path("data") / "private" / "machine-c" / "research_markers.json"
+FAVORABLE, UNFAVORABLE = 60.0, 40.0
+SCALE = [(0.0, "#9a4a0a"), (0.25, "#d9a066"), (0.5, "#c8cfd8"), (0.75, "#7aa9d2"), (1.0, "#1f5a96")]  # same as dashboard.SCALE
+OUTCOME_GLYPH = {"right": "✓", "wrong": "✗", "pending": "?", "not_scoreable": ""}
+OUTCOME_TEXT = {"right": "right", "wrong": "wrong", "pending": "pending", "not_scoreable": "not scoreable"}
+NO_FILE = "No research markers yet: run python -I -m ipos.research.markers (writes data/private/machine-c/research_markers.json)."
+
+
+def esc(s) -> str:
+    return html.escape(str(s), quote=True)
+
+
+def color(value: float) -> str:
+    """Hex colour of a 0-100 value on the dashboard scale (brown adverse, slate neutral, blue supportive)."""
+    v = min(max(float(value) / 100.0, 0.0), 1.0)
+    for (a, ca), (b, cb) in zip(SCALE, SCALE[1:]):
+        if v <= b:
+            t = (v - a) / (b - a)
+            ra, rb = [int(ca[i:i + 2], 16) for i in (1, 3, 5)], [int(cb[i:i + 2], 16) for i in (1, 3, 5)]
+            return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(ra, rb))
+    return SCALE[-1][1]
+
+
+def state_of_value(v: float) -> str:
+    return "favorable" if v >= FAVORABLE else "unfavorable" if v <= UNFAVORABLE else "neutral"
+
+
+def _link(m: dict, base: Path | None, repo: Path) -> str | None:
+    """Link to the record: trace page anchor, else the source file (PDF page). Relative to the dashboard folder."""
+    target = m.get("trace_link")
+    anchor = ""
+    if target:
+        target, _, frag = target.partition("#")
+        anchor = f"#{frag}" if frag else ""
+    else:
+        target = m.get("source_path")
+        loc = m.get("locator") or {}
+        if target and str(target).lower().endswith(".pdf") and loc.get("page"):
+            anchor = f"#page={loc['page']}"
+    if not target:
+        return None
+    absolute = (repo / target) if not Path(target).is_absolute() else Path(target)
+    if base is None:
+        return str(target).replace("\\", "/") + anchor
+    try:
+        rel = os.path.relpath(absolute, base)
+    except ValueError:  # different drive
+        return absolute.as_uri() + anchor
+    return rel.replace("\\", "/") + anchor
+
+
+def normalise(raw: dict, base_dir: Path | None = None, repo: Path | None = None) -> dict:
+    repo = repo or Path.cwd()
+    out = []
+    for m in raw.get("markers", []):
+        if m.get("target_kind") is None or m.get("target_id") is None or m.get("score") is None or not m.get("chart_date"):
+            continue
+        oc = m.get("outcome") or {}
+        out.append(dict(
+            id=m.get("marker_id"), record=m.get("record_id"), kind=str(m["target_kind"]), tid=str(m["target_id"]), label=m.get("target_label") or m["target_id"],
+            date=str(m["chart_date"])[:10], hollow=m.get("date_basis") == "ingested_on", value=float(m["score"]),
+            claim=str(m.get("claim") or ""), source=str(m.get("source_title") or m.get("source_path") or ""), quote=str(m.get("quote") or ""),
+            expires=m.get("effective_expires_at"), expiry_basis=m.get("expiry_basis"), status=str(m.get("status") or "active"),
+            strength=m.get("strength"), reason=str(m.get("score_reason") or ""), outcome=str(oc.get("label") or "pending"),
+            outcome_reason=str(oc.get("reason") or ""), url=_link(m, base_dir, repo), htype=m.get("highlight_type")))
+    cons = {(c["target_kind"], c["target_id"]): c for c in raw.get("consensus", []) or []}
+    return dict(markers=out, consensus=cons, generated=raw.get("generated_at"), as_of=raw.get("as_of"), counts=raw.get("counts") or {},
+                by_target={})
+
+
+def load(path: Path | None, base_dir: Path | None = None, repo: Path | None = None) -> dict | None:
+    """None when the file is absent or unreadable."""
+    if path is None or not Path(path).exists():
+        return None
+    try:
+        return normalise(json.loads(Path(path).read_text(encoding="utf-8")), base_dir, repo)
+    except (OSError, ValueError, AttributeError, KeyError):
+        return None
+
+
+def for_target(mk: dict | None, ids: set[str], kinds: set[str]) -> list[dict]:
+    if not mk:
+        return []
+    return [m for m in mk["markers"] if m["tid"] in ids and m["kind"] in kinds]
+
+
+def consensus(markers: list[dict], from_file: dict | None = None) -> dict | None:
+    """Chip data for one target, from ACTIVE markers only: n, sources, mean, aligned (favorable / unfavorable / mixed / none)."""
+    act = [m for m in markers if m["status"] != "expired"]
+    if not act:
+        return None
+    if from_file:
+        return dict(n=int(from_file.get("n_markers", from_file.get("n_active"))), sources=(int(from_file["n_sources"]) if from_file.get("n_sources") is not None else None), mean=float(from_file["mean"]), aligned=from_file["aligned"],
+                    outcomes={o: sum(1 for m in act if m["outcome"] == o) for o in OUTCOME_TEXT})
+    vals = [m["value"] for m in act]
+    states = {state_of_value(v) for v in vals}
+    aligned = ("unfavorable" if all(v <= UNFAVORABLE for v in vals) else "favorable" if all(v >= FAVORABLE for v in vals)
+               else "mixed") if len(act) >= 2 else "none"
+    return dict(n=len(act), sources=len({m["record"] for m in act}), mean=sum(vals) / len(vals), aligned=aligned,
+                outcomes={o: sum(1 for m in act if m["outcome"] == o) for o in OUTCOME_TEXT})
+
+
+def is_alert(c: dict | None) -> bool:
+    """Early warning: 2+ independent sources aligned favorable or unfavorable (one source is dimmed, not highlighted)."""
+    return bool(c) and c["aligned"] in ("favorable", "unfavorable") and c["sources"] is not None and c["sources"] >= 2
+
+
+def chip_html(c: dict | None) -> str:
+    if not c:
+        return ""
+    if is_alert(c):
+        return (f'<span class="chip al-{esc(c["aligned"])}" title="active research markers on this row">'
+                f'{c["sources"]} sources aligned {esc(c["aligned"])} · {c["n"]} markers, mean {c["mean"]:.0f}</span>')
+    extra = f' · {c["aligned"]}' if c["aligned"] in ("mixed", "favorable", "unfavorable") else ""
+    return (f'<span class="chip dim" title="active research markers on this row">{c["n"]} marker{"" if c["n"] == 1 else "s"} · '
+            f'{"" if c["sources"] is None else str(c["sources"]) + (" source" if c["sources"] == 1 else " sources") + " · "}mean {c["mean"]:.0f}{extra}</span>')
+
+
+def tooltip(m: dict) -> str:
+    bits = [f'{m["date"]} · value {m["value"]:.0f} ({state_of_value(m["value"])})' + (" · date = ingested (said date unknown)" if m["hollow"] else ""),
+            m["claim"], f'source: {m["source"]}' if m["source"] else "",
+            f'expires: {m["expires"] or "no date"}' + (f' ({m["expiry_basis"]})' if m["expiry_basis"] else "") + (" · EXPIRED" if m["status"] == "expired" else ""),
+            f'quote: "{m["quote"]}"' if m["quote"] else "", f'outcome: {OUTCOME_TEXT.get(m["outcome"], m["outcome"])}'
+            + (f' ({m["outcome_reason"]})' if m["outcome_reason"] else ""), "click: open the record" if m["url"] else ""]
+    return "\n".join(b for b in bits if b)
+
+
+def svg_marker(m: dict, x: float, y: float, r: float = 8.0, numbers: bool = True) -> str:
+    """One marker: circle coloured by value (hollow = date from ingest), number inside, outcome glyph, tooltip, link to the record."""
+    op = ' opacity=".4"' if m["status"] == "expired" else ""
+    fill = "var(--card,#fff)" if m["hollow"] else color(m["value"])
+    ring = {"right": "stroke-width:2.4", "wrong": "stroke-width:2.4;stroke-dasharray:2 2"}.get(m["outcome"], "stroke-width:1")
+    stroke = color(m["value"]) if m["hollow"] else "var(--mk-ring,#1f2933)"
+    body = f'<circle class="mk" cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" stroke="{stroke}" style="{ring}"{op}/>'
+    if numbers:
+        body += (f'<text class="mkn" x="{x:.1f}" y="{y + 3:.1f}" text-anchor="middle"{op}>{m["value"]:.0f}</text>'
+                 f'<text class="mko" x="{x + r + 1.5:.1f}" y="{y + 3.5:.1f}"{op}>{OUTCOME_GLYPH.get(m["outcome"], "")}</text>')
+    g = f'<g class="mkg"><title>{esc(tooltip(m))}</title>{body}</g>'
+    return f'<a href="{esc(m["url"])}" target="_blank" rel="noopener">{g}</a>' if m["url"] else g
+
+
+def where_html(mk: dict | None, link_for) -> str:
+    """Compact 'Where research is' list: target, markers, consensus. ``link_for(kind, tid)`` -> anchor or None."""
+    if not mk:
+        return f'<div class="empty">{esc(NO_FILE)}</div>'
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for m in mk["markers"]:
+        groups.setdefault((m["kind"], m["tid"]), []).append(m)
+    rows = []
+    for (k, t), ms in groups.items():
+        c = consensus(ms, mk["consensus"].get((k, t)))
+        rows.append((k, t, ms[0]["label"], len(ms), c))
+    rows.sort(key=lambda r: (0 if is_alert(r[4]) else 1, -(r[4]["n"] if r[4] else 0), r[0], r[1]))
+    body = []
+    for k, t, lab, n, c in rows:
+        a = link_for(k, t)
+        name = f'<a href="#{esc(a)}">{esc(lab)}</a>' if a else esc(lab)
+        body.append(f'<tr class="{"al-row al-" + c["aligned"] if is_alert(c) else ""}"><td>{esc(k)}</td><td>{name}</td><td>{n}</td>'
+                    f'<td>{chip_html(c) or "<span class=\'na\'>all expired</span>"}</td>'
+                    f'<td>{c["outcomes"]["right"] if c else 0} / {c["outcomes"]["wrong"] if c else 0} / {c["outcomes"]["pending"] if c else 0}</td></tr>')
+    cnt = mk.get("counts", {})
+    head = (f'<p class="note">{len(mk["markers"])} markers from {cnt.get("records", "?")} research records on {len(rows)} targets; file as of '
+            f'{esc(mk.get("as_of") or "?")}. Value = 0 to 100 favorable scale. Chips count active (not expired) markers; '
+            f'"aligned" needs 2 or more independent sources. Outcome column: right / wrong / pending of the active markers.</p>')
+    return (head + '<table class="rp"><thead><tr><th>Kind</th><th>Target</th><th>Markers</th><th>Consensus</th><th>Right / wrong / pending</th></tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table>')

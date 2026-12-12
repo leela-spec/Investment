@@ -10,6 +10,7 @@ import duckdb
 import pandas as pd
 import pytest
 
+from ipos.history import markers as mkr
 from ipos.history import trends as tr
 
 N = 30
@@ -77,18 +78,6 @@ def _fixture_db(path, with_sectors: bool = False, drop_backfill: bool = False):
     con.close()
 
 
-def _records(tmp_path, today: dt.date):
-    d = tmp_path / "records" / "f1"
-    d.mkdir(parents=True)
-    hl = [dict(id="R1", direction="up", expires_at=None), dict(id="R2", direction="down", expires_at="2026-01-01"),
-          dict(id="R3", direction="down", expires_at="2027-03-01"), dict(id="R4", direction="up", expires_at=None)]
-    (d / "highlights.json").write_text(json.dumps(hl), encoding="utf-8")
-    rr = [dict(record_id=x, entity="Nvidia", **{"class": "HELD"}, matched={"sector": "TECHNOLOGY_AI"}) for x in ("R1", "R2", "R3")]
-    rr.append(dict(record_id="R4", entity="DAX", **{"class": "INDEX"}, matched={}))
-    (d / "resolved.json").write_text(json.dumps(dict(records=rr)), encoding="utf-8")
-    return tmp_path / "records"
-
-
 # ---------------------------------------------------------------- rules
 
 @pytest.mark.parametrize("score,live,expected", [
@@ -142,8 +131,7 @@ def test_run_length_and_thin():
 def test_page_from_fixture_warehouse(tmp_path):
     db = tmp_path / "w.duckdb"
     _fixture_db(db)
-    out = tr.build_trends(tmp_path / "nohist", db, tmp_path / "trends.html", None, today=dt.date(2026, 12, 5))
-    page = out.read_text(encoding="utf-8")
+    page = tr.load_section(tmp_path / "nohist", db, None, tmp_path, today=dt.date(2026, 12, 5))["body"]
     # headline: live-run value laid over the recomputed one, regime and budget
     assert "TRENDY" in page and "33.0" in page
     # explicit rule and legend
@@ -168,24 +156,24 @@ def test_page_from_fixture_warehouse(tmp_path):
     ch = tr.what_changed(hd, mods + series)
     assert any("Credit" in i["text"] and "unfavorable" in i["text"] for i in ch if i["kind"] == "flip")
     # no sector table in this fixture: honest empty state, no rows
-    assert "not built yet" in page and 'id="x-' not in page
+    assert "not built yet" in page and 'id="t-x-' not in page
     # every tile links to a detail section that exists
-    for anchor in ("m-Commodities", "s-COPPER", "d-budget", "d-regime"):
+    for anchor in ("t-m-Commodities", "t-s-COPPER", "t-d-budget", "t-d-regime"):
         assert f'href="#{anchor}"' in page and f'id="{anchor}"' in page
 
 
 def test_stale_page_banner(tmp_path):
     db = tmp_path / "w.duckdb"
     _fixture_db(db)
-    page = tr.build_trends(tmp_path / "nohist", db, tmp_path / "t.html", None, today=dt.date(2026, 12, 30)).read_text(encoding="utf-8")
-    assert "Stale page" in page
+    page = tr.load_section(tmp_path / "nohist", db, None, tmp_path, today=dt.date(2026, 12, 30))["body"]
+    assert "Stale data" in page
 
 
 def test_sector_rows_when_table_exists(tmp_path):
     db = tmp_path / "w.duckdb"
     _fixture_db(db, with_sectors=True)
-    page = tr.build_trends(tmp_path / "nohist", db, tmp_path / "t.html", None, today=dt.date(2026, 12, 5)).read_text(encoding="utf-8")
-    assert 'id="x-XLK"' in page and "US Technology" in page and "1 favorable" in page
+    page = tr.load_section(tmp_path / "nohist", db, None, tmp_path, today=dt.date(2026, 12, 5))["body"]
+    assert 'id="t-x-XLK"' in page and "US Technology" in page and "1 favorable" in page
     ents, note = tr.load_sector_entities(db)
     assert ents[0]["state"] == "favorable" and ents[0]["state_prev"] == "neutral" and note == ""
     assert "improving" in ents[0]["cell4"] and "improving" in ents[0]["cell13"]
@@ -212,16 +200,77 @@ def test_csv_fallback_without_backfill_tables(tmp_path):
                   "placeholder_weight_share": 0.0, "live_only_score": float("nan")}).to_csv(h / "module_history.csv", index=False)
     pd.DataFrame({"as_of_date": WEEKS, "series_id": "COPPER", "score": COMM, "stale": False, "module_id": "Commodities",
                   "weight_in_module": 1.0, "data_basis": "real"}).to_csv(h / "series_history.csv", index=False)
-    page = tr.build_trends(h, db, tmp_path / "t.html", None, today=dt.date(2026, 12, 5)).read_text(encoding="utf-8")
+    page = tr.load_section(h, db, None, tmp_path, today=dt.date(2026, 12, 5))["body"]
     assert "Commodities" in page and "Favorable" in page
 
 
-# ---------------------------------------------------------------- research pressure
 
-def test_research_pressure_respects_expiry(tmp_path):
-    root = _records(tmp_path, dt.date(2026, 12, 5))
-    rp = tr.load_research_pressure(root, dt.date(2026, 12, 5))
-    g = rp["groups"]["sector TECHNOLOGY_AI"]
-    assert g["total"] == 2 and g["up"] == 1 and g["down"] == 1 and g["undated"] == 1  # R2 expired and left out
-    assert rp["groups"]["index DAX"]["up"] == 1
-    assert tr.load_research_pressure(tmp_path / "missing", dt.date(2026, 12, 5)) is None
+
+# ---------------------------------------------------------------- research markers
+
+def _mk(i, kind, tid, score, date, record, status="active", basis="said_on", outcome="pending", trace="data/private/x/trace.html#rec-A"):
+    return dict(marker_id=f"{record}|{kind}:{tid}|{i}", record_id=record, source_path="data/inbox/x.pdf", source_title="Test source " + record,
+                said_on=date, chart_date=date, date_basis=basis, expires_at=None, effective_expires_at="2027-01-31", expiry_basis="stated",
+                status=status, target_kind=kind, target_id=tid, target_label=tid, claim=f"claim {i}", score=score, quote="verbatim words",
+                trace_link=trace, locator={"path": "data/inbox/x.pdf", "page": 4}, outcome={"label": outcome, "reason": "r"})
+
+
+def _markers_file(tmp_path):
+    ms = [_mk(1, "module", "Liquidity", 10, "2026-11-27", "R1"), _mk(2, "module", "Liquidity", 20, "2026-11-27", "R2"),
+          _mk(3, "module", "Liquidity", 45, "2026-11-20", "R2"), _mk(4, "module", "Liquidity", 90, "2026-06-01", "R3", status="expired"),
+          _mk(5, "series", "COPPER", 70, "2026-11-20", "R1", basis="ingested_on", trace=None, outcome="right"),
+          _mk(6, "module", "Commodities", 80, "2026-11-20", "R4")]
+    cons = [dict(target_kind="module", target_id="Liquidity", n_active=3, n_sources=2, mean=21.7, aligned="unfavorable"),
+            dict(target_kind="module", target_id="Commodities", n_active=1, n_sources=1, mean=80, aligned="none")]
+    f = tmp_path / "research_markers.json"
+    f.write_text(json.dumps(dict(schema_version="1.0", generated_at="x", as_of="2026-12-04", counts=dict(records=4), markers=ms, consensus=cons)), encoding="utf-8")
+    return f
+
+
+def test_markers_absent_file_says_so_and_draws_nothing(tmp_path):
+    db = tmp_path / "w.duckdb"
+    _fixture_db(db)
+    body = tr.load_section(tmp_path / "nohist", db, tmp_path / "missing.json", tmp_path, today=dt.date(2026, 12, 5))["body"]
+    assert "No research markers yet" in body and 'class="mkg"' not in body and 'class="mkdot"' not in body and 'class="chip' not in body
+
+
+def test_markers_consensus_alert_and_expiry(tmp_path):
+    mk = mkr.load(_markers_file(tmp_path), tmp_path / "out", tmp_path)
+    liq = mkr.for_target(mk, {"Liquidity"}, {"module"})
+    assert len(liq) == 4
+    c = mkr.consensus(liq, mk["consensus"][("module", "Liquidity")])
+    assert c["n"] == 3 and c["aligned"] == "unfavorable" and mkr.is_alert(c)
+    own = mkr.consensus(liq)  # recomputed without the file block: the expired 90 is left out, 45 is neutral -> mixed
+    assert own["n"] == 3 and own["aligned"] == "mixed" and abs(own["mean"] - 25) < 1e-9
+    one = mkr.consensus(mkr.for_target(mk, {"Commodities"}, {"module"}), mk["consensus"][("module", "Commodities")])
+    assert not mkr.is_alert(one)  # one source is dimmed, never highlighted
+    assert mkr.consensus([m for m in liq if m["status"] == "expired"]) is None
+    assert mkr.color(10) != mkr.color(90) and mkr.state_of_value(40) == "unfavorable" and mkr.state_of_value(60) == "favorable"
+
+
+def test_markers_links_are_relative_to_the_dashboard_folder(tmp_path):
+    mk = mkr.load(_markers_file(tmp_path), tmp_path / "data" / "exports", tmp_path)
+    by = {m["id"].split("|")[0] + m["tid"]: m for m in mk["markers"]}
+    assert by["R1Liquidity"]["url"] == "../private/x/trace.html#rec-A"
+    assert by["R1COPPER"]["url"] == "../inbox/x.pdf#page=4"  # no trace page: the source PDF at its page
+    assert by["R1COPPER"]["hollow"] is True
+
+
+def test_page_shows_markers_chip_alert_and_whats_changed(tmp_path):
+    db = tmp_path / "w.duckdb"
+    _fixture_db(db)
+    body = tr.load_section(tmp_path / "nohist", db, _markers_file(tmp_path), tmp_path / "out", today=dt.date(2026, 12, 5))["body"]
+    assert "2 sources aligned unfavorable" in body                       # chip on the Liquidity row
+    assert "alert al-unfavorable" in body                      # the row is highlighted
+    assert "research sources aligned unfavorable on Liquidity" in body    # first in "what changed"
+    assert 'class="mkg"' in body and "claim 1" in body and 'verbatim words' in body  # marker with claim and quote in the tooltip
+    assert "Where research is" in body and "markers from 4 research records" in body
+    assert "right / wrong / pending" in body.lower()
+
+
+def test_consensus_without_n_sources_falls_back_to_markers():
+    ms = [dict(record="R1", value=10, status="active", outcome="pending"), dict(record="R2", value=20, status="active", outcome="pending")]
+    c = mkr.consensus(ms, dict(n_markers=2, mean=15, aligned="unfavorable"))  # old file: no n_sources
+    assert c["sources"] is None and not mkr.is_alert(c) and "2 markers" in mkr.chip_html(c) and "source" not in mkr.chip_html(c)
+    c = mkr.consensus(ms, dict(n_markers=2, n_sources=2, mean=15, aligned="unfavorable"))
+    assert mkr.is_alert(c) and "2 sources aligned unfavorable" in mkr.chip_html(c)

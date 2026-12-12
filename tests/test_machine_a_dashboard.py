@@ -21,7 +21,7 @@ from ipos.history.research import build_deny_list
 
 def build_dashboard(history_dir, out_path, db_path=None, real_dir=None):
     """Old tests run without a real-data shadow (the default folder would load the live MA-19 files)."""
-    return _build_dashboard(history_dir, out_path, db_path, real_dir)
+    return _build_dashboard(history_dir, out_path, db_path, real_dir, None, None)  # no markers file: the real one is not a test input
 
 N_WEEKS = 12
 WEEKS = [d.strftime("%Y-%m-%d") for d in pd.date_range("2026-01-02", periods=N_WEEKS, freq="7D")]
@@ -144,8 +144,9 @@ def test_builds_and_has_all_panels(built):
         assert f'id="p{i}"' in html
     for fid in ("fig-p2", "fig-p3", "fig-p4", "fig-p5", "fig-p6", "fig-p7", "fig-p9", "fig-p11"):
         assert f'id="{fid}"' in html
-    assert html.count("How to read:") == 11  # P1-P9, P11 and P12 (P10 only with the real-data shadow)
-    assert html.count("Data date:") == 11
+    assert html.count("How to read:") == 12  # P0-P9, P11 and P12 (P10 only with the real-data shadow)
+    assert html.index('id="p0"') < html.index('id="p1"')  # P0, the trend panel, is first
+    assert html.count("Data date:") == 12
 
 
 def test_offline_no_cdn_plotly_once(built):
@@ -549,7 +550,7 @@ def test_shadow_p10_panel(shadowed):
     _, _, _, html = shadowed
     assert 'id="p10"' in html and 'id="fig-p10"' in html
     assert "How much do the placeholders bend the numbers?" in html
-    assert html.count("How to read:") == 12 and html.count("Data date:") == 12
+    assert html.count("How to read:") == 13 and html.count("Data date:") == 13
     p10 = html.split('id="p10"')[1].split("</section>")[0]
     assert "real FRED shadow, not used" in p10 and "Credit on short window" in p10 and "HY/IG" in p10
     tr = _traces_json(html, "fig-p10")
@@ -598,9 +599,9 @@ def test_shadow_absent_message_and_page_unchanged(built, tmp_path):
     page = re.sub(r'<section class="panel" id="p12">.*?</section>', "", page, flags=re.S).replace(dash.JS_P12, "")
     assert "shadow, not used" not in page and "real FRED" not in page and "real-data shadow:" not in page
     assert "shadow" not in _replay(html)
-    assert html.count("How to read:") == 11
+    assert html.count("How to read:") == 12
     missing = _build_dashboard(_write_fixture(tmp_path / "history"), tmp_path / "o.html", None,
-                               tmp_path / "does_not_exist").read_text(encoding="utf-8")
+                               tmp_path / "does_not_exist", None, None).read_text(encoding="utf-8")
     strip = lambda t: re.sub(r'<div id="gen-time">.*?</div>', "", t)
     assert strip(missing) == strip(html)
 
