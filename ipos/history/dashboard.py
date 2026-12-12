@@ -1719,6 +1719,8 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
     man = d["manifest"]
     diff = stored_differs(man, b, r)
     shadow = load_real_shadow(real_dir)
+    if shadow is not None and not (s[s["as_of_date"] == s["as_of_date"].max()]["data_basis"] != "real").any():
+        shadow = None  # no placeholder input left in the newest week: the real-data shadow is obsolete and is not drawn
     real_frames = rel.load_frames(real_dir) if real_dir is not None else None
     cut = short_window_end(real_frames["series"]) if real_frames is not None else None
     if cut is not None:  # RM-16 / MA-26 F4: first week with 52 HY_OAS observations, from data
@@ -2013,11 +2015,11 @@ def build_dashboard(history_dir, out_path, db_path=None, real_dir=DEFAULT_REAL, 
     page = (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>Machine A operator dashboard (prototype)</title>'
+        '<title>Machine A operator dashboard</title>'
         f'<style>{CSS}{p0_css}</style>'
         f'<script id="plotlyjs" type="text/javascript">{get_plotlyjs()}</script></head><body>'
-        '<h1>Machine A: risk budget over time (prototype)</h1>'
-        f'<div class="sub">Slice 1 prototype under the D5 default (time horizontal, score vertical). Weekly data to {last_week}. '
+        '<h1>Machine A: risk budget over time</h1>'
+        f'<div class="sub">Slice 1 under the D5 default (time horizontal, score vertical). Weekly data to {last_week}. '
         'Bands are not decided. Information only.</div>'
         + "".join(body) + footer +
         f'<script id="replay-data" type="application/json">{json.dumps(weekly, allow_nan=False)}</script>'

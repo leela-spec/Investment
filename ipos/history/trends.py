@@ -549,7 +549,7 @@ def spark_svg(ent: dict, t0: pd.Timestamp, t1: pd.Timestamp, w: int = 150, h: in
     for lvl in (() if ent.get("spark_vals") else (FAVORABLE, UNFAVORABLE)):
         y = 2 + (h - 4) * (1 - lvl / 100.0)
         parts.append(f'<line class="band" x1="2" x2="{w - 2}" y1="{y:.1f}" y2="{y:.1f}"/>')
-    ix = thin(ent["classes"], 220)
+    ix = thin(ent["classes"], 130)
     for cls, pts in _runs([xs[i] for i in ix], [ys[i] for i in ix], [ent["classes"][i] for i in ix]):
         if len(pts) > 1:
             parts.append(f'<polyline class="ln-{cls}" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}"/>')
@@ -619,15 +619,15 @@ def line_chart_svg(dates: list[str], series: list[dict], ylim: tuple[float, floa
     for s in series:
         xs = [X(d) for d in dates]
         ys = [None if v_ is None or isnan(v_) else Y(min(max(v_, lo), hi)) for v_ in s["vals"]]
-        ix = thin(s["cls"], 520)
+        ix = thin(s["cls"], 300)
         for cls, pts in _runs([xs[i] for i in ix], [ys[i] for i in ix], [s["cls"][i] for i in ix]):
             if len(pts) > 1:
                 o.append(f'<polyline class="ln-{cls} {s.get("css", "")}" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}"/>')
     main = series[0] if series else dict(vals=[])
-    every = max(1, len(dates) // 150)  # at most about 150 hover points per chart
+    every = max(1, len(dates) // 60)  # at most about 60 hover points per chart: the page size is dominated by them otherwise
     for i, (d, v_) in enumerate(zip(dates, main["vals"])):
         if v_ is not None and not isnan(v_) and (i % every == 0 or i == len(dates) - 1):
-            o.append(f'<circle class="hov" cx="{X(d):.1f}" cy="{Y(min(max(v_, lo), hi)):.1f}" r="4"><title>{d}: {v_:.1f}{esc(unit)}</title></circle>')
+            o.append(f'<circle class="hov" cx="{X(d):.0f}" cy="{Y(min(max(v_, lo), hi)):.0f}"><title>{d}: {v_:.1f}{esc(unit)}</title></circle>')
     # research markers at the date said and on the 0-100 scale; markers of one date are spread sideways so none hides another
     by_date: dict[str, list[dict]] = {}
     for m in markers or []:
@@ -1048,7 +1048,7 @@ CSS_SECTION = """
 .tr .dot.st-favorable{fill:var(--fav)}.tr .dot.st-unfavorable{fill:var(--unf)}.tr .dot.st-neutral{fill:var(--neu)}.tr .dot.st-nodata{fill:#fff;stroke:var(--nod);stroke-width:1.2}
 .tr .mkdot{stroke:#1f2933;stroke-width:.6}
 .tr .chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:4px}.tr .chart .grid{stroke:var(--line);stroke-width:.7}.tr .chart .hl{stroke:var(--ink2);stroke-width:.8;stroke-dasharray:4 3}
-.tr .chart .band-fav{fill:var(--fav-bg);opacity:.55}.tr .chart .band-unf{fill:var(--unf-bg);opacity:.7}.tr .chart .axl{fill:var(--mut);font-size:10px}.tr .chart .hov{fill:transparent}.tr .chart .hov:hover{fill:var(--ink)}
+.tr .chart .band-fav{fill:var(--fav-bg);opacity:.55}.tr .chart .band-unf{fill:var(--unf-bg);opacity:.7}.tr .chart .axl{fill:var(--mut);font-size:10px}.tr .chart .hov{fill:transparent;r:4}.tr .chart .hov:hover{fill:var(--ink)}
 .tr .chart .ln-live,.tr .chart .ln-bf{stroke-width:1.6}
 .tr .mk{stroke-width:1}.tr .mkn{font-size:8.5px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#1f2933;stroke-width:1.6px;pointer-events:none}.tr .mko{font-size:10px;fill:var(--ink);pointer-events:none}
 .tr .mkg:hover .mk{stroke-width:3}.tr .mkv{display:inline-block;min-width:26px;text-align:center;border-radius:9px;color:#fff;font-weight:700;padding:0 5px;text-shadow:0 0 2px #1f2933}
