@@ -15,6 +15,8 @@ import datetime as dt
 import json
 import re
 import sys
+import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -32,7 +34,7 @@ ROUTE_FOLDERS = [
 ]
 OUT_PATH = REPO_ROOT / "data" / "private" / "machine-c" / "research_markers.json"
 WAREHOUSE = REPO_ROOT / "data" / "warehouse.duckdb"
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 SCALE_NOTE = ("0-100, same orientation as fact_score and module_score on the dashboard: 100 = most favorable, "
               "50 = neutral or unclear, <=40 unfavorable (red), >=60 favorable (green).")
 _SIGN = {"up": 1, "down": -1}
@@ -148,7 +150,7 @@ class Labels:
 
     def get(self, kind: str, tid: str) -> Optional[str]:
         table = {"module": self.module, "series": self.series, "index": self.series, "cluster": self.cluster,
-                 "sector": self.sector}.get(kind)
+                 "sector": self.sector, "market": self.sector}.get(kind)
         return None if table is None else table.get(tid)
 
 
@@ -184,6 +186,8 @@ def _rule_hits(rule: dict[str, Any], rec: dict[str, Any]) -> bool:
     ent = str(rec.get("entity") or "").lower()
     if rule.get("types") and rec.get("highlight_type") not in rule["types"]:
         return False
+    if rule.get("entity_is") and ent.strip() not in [x.lower() for x in rule["entity_is"]]:
+        return False
     if rule.get("entity_any") and not any(s.lower() in ent for s in rule["entity_any"]):
         return False
     if rule.get("entity_none") and any(s.lower() in ent for s in rule["entity_none"]):
@@ -198,17 +202,22 @@ def _rule_hits(rule: dict[str, Any], rec: dict[str, Any]) -> bool:
     return True
 
 
-def map_targets(rec: dict[str, Any], res: dict[str, Any], cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
-    """Targets of one record plus the reasons nothing (more) could be mapped."""
+def _dedupe(targets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen, uniq = set(), []
+    for t in targets:
+        k = (t["kind"], t["id"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(t)
+    return uniq
+
+
+def _class_target_list(rec: dict[str, Any], res: dict[str, Any], part: str, series: Any, cfg: dict[str, Any],
+                       notes: list[str]) -> list[dict[str, Any]]:
+    """Targets of one resolver result (one entity part) from class_targets and market_lines."""
+    cls, m = res["class"], res.get("matched") or {}
     out: list[dict[str, Any]] = []
-    notes: list[str] = []
-    m = res.get("matched") or {}
-    cls = res["class"]
     for t in cfg["class_targets"].get(cls, []):
-        if t.get("needs_series") and not m.get("series"):
-            notes.append(f"{cls} '{rec.get('entity')}' has no Machine A registry series ({res.get('reason') or 'none'})")
-            continue
-        series = m.get("series")
         if cls in ("HELD", "CANDIDATE", "UNIVERSE"):
             ins = rec.get("instrument") or {}
             tid = m.get("isin") or "name:" + norm_name(m.get("name") or ins.get("name") or rec.get("entity", ""))
@@ -217,23 +226,83 @@ def map_targets(rec: dict[str, Any], res: dict[str, Any], cfg: dict[str, Any]) -
                         "held": cls == "HELD"})
         elif cls == "SECTOR":
             out.append({"kind": "cluster", "id": m.get("sector"), "polarity": t["polarity"]})
+        elif t.get("needs_series") and not series:
+            continue
         else:
             tid = t.get("id") or (series if isinstance(series, str) else None)
             if tid:
                 out.append({"kind": t["kind"], "id": tid, "polarity": t["polarity"]})
+    if cls in ("INDEX", "COMMODITY", "FX", "CRYPTO") and not series:
+        line = cfg.get("market_lines", {}).get(norm_name(part))
+        if line:
+            out.append({"kind": "market", "id": line, "polarity": 1, "rule": "market_lines"})
+            for t in cfg["class_targets"].get(f"{cls}_NO_SERIES", []):    # parent module of a line that has no registry series
+                out.append({"kind": t["kind"], "id": t["id"], "polarity": t["polarity"]})
+        elif not out:
+            notes.append(f"{cls} '{part}' has no Machine A registry series and no market line ({res.get('reason') or 'none'})")
+    return out
+
+
+def map_targets(rec: dict[str, Any], res: dict[str, Any], cfg: dict[str, Any],
+                resolver: Optional[Resolver] = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Targets of one record plus the reasons nothing (more) could be mapped."""
+    out: list[dict[str, Any]] = []
+    notes: list[str] = []
+    m = res.get("matched") or {}
+    entity = str(rec.get("entity") or "")
+    if res["class"] in ("INDEX", "COMMODITY", "FX", "CRYPTO") and isinstance(m.get("series"), list):
+        for part, series in zip(m.get("parts") or [], m["series"]):          # "S&P 500, Dow Jones": one target set per part
+            sub = {**res, "matched": {"series": series}}
+            out += _class_target_list(rec, sub, part, series, cfg, notes)
+    elif res["class"] == "UNRESOLVED" and resolver is not None and "," in entity and "(" not in entity:
+        for part in [x.strip() for x in entity.split(",") if x.strip()]:     # map the parts that resolve, report the others
+            sr = resolver.resolve(None, part).to_dict()
+            if sr["class"] == "UNRESOLVED":
+                notes.append(f"part '{part}' not mapped: {sr.get('reason')}")
             else:
-                notes.append(f"{cls} with several series ({series}) is not split into targets")
+                out += _class_target_list(rec, sr, part, (sr.get("matched") or {}).get("series"), cfg, notes)
+    else:
+        out += _class_target_list(rec, res, entity, m.get("series"), cfg, notes)
     for rule in cfg["rules"]:
         if _rule_hits(rule, rec):
             for t in rule["targets"]:
                 out.append({"kind": t["kind"], "id": t["id"], "polarity": t["polarity"], "rule": rule["id"]})
-    seen, uniq = set(), []
-    for t in out:
-        k = (t["kind"], t["id"])
-        if k not in seen:
-            seen.add(k)
-            uniq.append(t)
-    return uniq, notes
+    return _dedupe(out), notes
+
+
+# --- dated events ----------------------------------------------------------------------------------------------
+_MONTHS = {"jan": 1, "januar": 1, "january": 1, "feb": 2, "februar": 2, "february": 2, "mar": 3, "maerz": 3, "march": 3,
+           "apr": 4, "april": 4, "may": 5, "mai": 5, "jun": 6, "juni": 6, "june": 6, "jul": 7, "juli": 7, "july": 7,
+           "aug": 8, "august": 8, "sep": 9, "september": 9, "oct": 10, "okt": 10, "oktober": 10, "october": 10,
+           "nov": 11, "november": 11, "dec": 12, "dez": 12, "dezember": 12, "december": 12}
+
+
+def event_date(rec: dict[str, Any]) -> tuple[Optional[dt.date], str]:
+    """The calendar date of a dated event: the record's expires_at when set, else a 'day month' read from the horizon or
+    the entity text (year taken from said_on / ingested_on). Returns (date, basis)."""
+    exp = _date(rec.get("expires_at"))
+    if exp:
+        return exp, "expires_at"
+    year = (_date(rec.get("said_on")) or _date(rec.get("ingested_on")) or dt.date.today()).year
+    for field in ("horizon", "entity"):
+        text = unicodedata.normalize("NFKD", str(rec.get(field) or "")).encode("ascii", "ignore").decode().lower()
+        m = re.search(r"(\d{1,2})\.?\s*(?:(?:-|und|bis|and|to)\s*\d{1,2}\.?\s*)?([a-z]{3,9})", text)
+        if m and m.group(2) in _MONTHS:
+            try:
+                return dt.date(year, _MONTHS[m.group(2)], int(m.group(1))), f"{field}_parsed"
+            except ValueError:
+                pass
+        m2 = re.search(r"\b([a-z]{3,9})\.?\s+(\d{1,2})\b", text)                 # "Dec 11"
+        if m2 and m2.group(1) in _MONTHS:
+            try:
+                return dt.date(year, _MONTHS[m2.group(1)], int(m2.group(2))), f"{field}_parsed"
+            except ValueError:
+                pass
+    return None, "none"
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()).strip("-")[:40]
 
 
 # --- outcome -----------------------------------------------------------------------------------------------------
@@ -246,16 +315,28 @@ class Warehouse:
         "module": ("agg_module", "module_id", "as_of_date", "module_score"),
         "cluster": ("cluster_weekly", "cluster_id", "week_end", "score_mean"),
         "sector": ("sector_weekly", "sector_id", "week_end", "rs"),
+        "market": ("sector_weekly", "sector_id", "week_end", "close"),     # price line: Dow, Nasdaq Composite, Brent
     }
 
-    def __init__(self, path: Path = WAREHOUSE):
+    def __init__(self, path: Path = WAREHOUSE, retries: int = 1, wait: float = 5.0):
         self.con = None
         self.error = ""
         try:
             import duckdb
-            self.con = duckdb.connect(str(path), read_only=True)
-        except Exception as exc:  # missing file, locked, no duckdb
+        except Exception as exc:  # no duckdb
             self.error = f"warehouse unavailable: {type(exc).__name__}"
+            return
+        for attempt in range(max(1, int(retries))):
+            try:
+                self.con = duckdb.connect(str(path), read_only=True)
+                self.error = ""
+                return
+            except Exception as exc:  # missing file, or locked by a writer: wait and retry
+                self.error = f"warehouse unavailable: {type(exc).__name__}"
+                if not Path(path).exists():
+                    return
+                if attempt + 1 < retries:
+                    time.sleep(wait)
 
     def value_at(self, kind: str, tid: str, day: dt.date, max_gap: int) -> Optional[tuple[dt.date, float]]:
         spec = self._SQL.get(kind)
@@ -282,6 +363,8 @@ def outcome_for(marker: dict[str, Any], rec: dict[str, Any], wh: Warehouse, cfg:
     said, exp = _date(rec.get("said_on")), _date(rec.get("expires_at"))
     if kind == "stock":
         return res("not_scoreable", "stock prices are not in the warehouse (price feed lives in the alerts database)")
+    if kind == "event":
+        return res("not_scoreable", "an event has no value to score; the markers on its affected lines carry the outcome")
     if score >= cfg["scoring"]["favorable_min"]:
         expected = 1
     elif score <= cfg["scoring"]["unfavorable_max"]:
@@ -305,6 +388,8 @@ def outcome_for(marker: dict[str, Any], rec: dict[str, Any], wh: Warehouse, cfg:
                    review_date=end.isoformat(), basis=basis)
     if kind == "sector":
         delta, unit = (b[1] / a[1] - 1.0) * 100.0, "% relative strength"
+    elif kind == "market":
+        delta, unit = (b[1] / a[1] - 1.0) * 100.0, "% price change"
     else:
         delta, unit = b[1] - a[1], "score points"
     thr = float(oc["min_move"].get(kind, 5.0))
@@ -338,9 +423,24 @@ def build_markers(records: list[dict[str, Any]], resolver: Resolver, cfg: dict[s
                   as_of: dt.date) -> dict[str, Any]:
     markers: list[dict[str, Any]] = []
     unmapped: list[dict[str, Any]] = []
+    partial_rows: list[dict[str, Any]] = []
     for rec in records:
         res = resolver.resolve_record(rec)
-        targets, notes = map_targets(rec, res, cfg)
+        targets, notes = map_targets(rec, res, cfg, resolver)
+        ev_date, ev_basis = (event_date(rec) if rec.get("highlight_type") == "dated_risk_event" else (None, "none"))
+        affects = [{"kind": t["kind"], "id": t["id"]} for t in targets]
+        if rec.get("highlight_type") == "dated_risk_event" and not any(t["kind"] != "stock" for t in targets):
+            for rule in cfg.get("event_affects", []):                    # affected lines of an event with no line of its own
+                if _rule_hits(rule, rec):
+                    targets += [{"kind": t["kind"], "id": t["id"], "polarity": t["polarity"], "rule": "event:" + rule["id"]}
+                                for t in rule["targets"]]
+            targets = _dedupe(targets)
+            affects = [{"kind": t["kind"], "id": t["id"]} for t in targets]
+        if rec.get("highlight_type") == "dated_risk_event":              # the event itself, always
+            ent = str(rec.get("entity") or "event")
+            targets.append({"kind": "event", "id": f"{_slug(ent)}@{ev_date.isoformat() if ev_date else 'undated'}",
+                            "polarity": 1, "label": ent[:70], "rule": "event", "event_date": ev_date, "event_basis": ev_basis,
+                            "affects": affects})
         if not targets:
             reason = "; ".join(dict.fromkeys(notes)) or (
                 f"no rule for type '{rec.get('highlight_type')}' and entity '{rec.get('entity')}'"
@@ -350,6 +450,7 @@ def build_markers(records: list[dict[str, Any]], resolver: Resolver, cfg: dict[s
             continue
         status, eff_exp, exp_basis = _status(rec, cfg, as_of)
         loc = rec.get("locator") or {}
+        partial = notes if notes else []
         chart_date = rec.get("said_on") or rec.get("ingested_on")
         for t in targets:
             score, why, strength = score_marker(rec.get("direction", ""), t["polarity"], rec, cfg)
@@ -371,9 +472,17 @@ def build_markers(records: list[dict[str, Any]], resolver: Resolver, cfg: dict[s
             }
             if t["kind"] == "stock":
                 mk.update({"stock_group": t["group"], "held": t["held"], "ticker": t.get("ticker")})
+            if t["kind"] == "event":
+                mk.update({"event_date": t["event_date"].isoformat() if t["event_date"] else None, "event_date_basis": t["event_basis"],
+                           "affects": t["affects"]})
+            elif rec.get("highlight_type") == "dated_risk_event":
+                mk["event_date"] = ev_date.isoformat() if ev_date else None
             mk["outcome"] = outcome_for(mk, rec, wh, cfg, as_of)
             markers.append(mk)
-    return {"markers": markers, "unmapped": unmapped}
+        if partial:
+            partial_rows.append({"record_id": rec.get("id"), "entity": rec.get("entity"),
+                                 "mapped": [f"{t['kind']}:{t['id']}" for t in targets], "reason": "; ".join(dict.fromkeys(partial))})
+    return {"markers": markers, "unmapped": unmapped, "partial": partial_rows}
 
 
 def consensus(markers: list[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -418,7 +527,7 @@ def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Opt
     cfg = cfg or load_config()
     folders = discover_folders() if folders is None else folders
     records, info = load_records(folders, canonical=load_canonical())
-    built = build_markers(records, resolver or Resolver(load_sources()), cfg, labels or Labels(), Warehouse(warehouse), as_of)
+    built = build_markers(records, resolver or Resolver(load_sources()), cfg, labels or Labels(), Warehouse(warehouse, retries=6, wait=10.0), as_of)
     mk = built["markers"]
     by_kind: dict[str, int] = {}
     for m in mk:
@@ -431,10 +540,10 @@ def run(out_path: Path = OUT_PATH, as_of: Optional[dt.date] = None, folders: Opt
                    "duplicates_dropped": info["duplicates_dropped"], "sources": len(info["documents"]), "markers": len(mk), "by_target_kind": dict(sorted(by_kind.items())),
                    "by_status": {s: sum(1 for m in mk if m["status"] == s) for s in ("active", "expired", "no_date")},
                    "by_outcome": {o: sum(1 for m in mk if m["outcome"]["label"] == o) for o in ("right", "wrong", "pending", "not_scoreable")},
-                   "records_unmapped": len(built["unmapped"])},
+                   "records_unmapped": len(built["unmapped"]), "records_partial": len(built["partial"])},
         "folders": [Path(f).as_posix() for f in folders], "sources": info["documents"],
         "superseded_folders": info["superseded_folders"],
-        "markers": mk, "consensus": cons, "unmapped": built["unmapped"],
+        "markers": mk, "consensus": cons, "unmapped": built["unmapped"], "partial": built["partial"],
     }
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     Path(out_path).write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")

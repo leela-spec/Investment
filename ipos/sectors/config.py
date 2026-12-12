@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ipos.config.load import CONFIG_DIR
 
@@ -55,6 +55,15 @@ class Sector(BaseModel):
     benchmark: str
     clusters: list[str] = Field(default_factory=list)
     note: str | None = None
+    kind: str = "sector"   # "market" = a price line (index, commodity) that is not a sector and never joins a cluster
+
+    @model_validator(mode="after")
+    def _market_has_no_cluster(self) -> "Sector":
+        if self.kind not in ("sector", "market"):
+            raise ValueError(f"{self.id}: kind must be 'sector' or 'market'")
+        if self.kind == "market" and self.clusters:
+            raise ValueError(f"{self.id}: a market line must not carry clusters (it would count in cluster rollups)")
+        return self
 
 
 class SectorsConfig(BaseModel):

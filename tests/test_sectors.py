@@ -146,6 +146,28 @@ def test_real_config_loads_and_clusters_exist_in_portfolio_mapping():
     assert set(cfg.source_chain) <= set(store.CONNECTORS)
 
 
+def test_market_lines_are_not_sectors_and_never_join_a_cluster():
+    cfg = load_config()
+    market = {s.id: s for s in cfg.universe if s.kind == "market"}
+    assert {"DJI", "IXIC", "BRENT"} <= set(market)
+    assert market["DJI"].ticker == "^DJI" and market["IXIC"].ticker == "^IXIC" and market["BRENT"].ticker == "BZ=F"
+    assert all(s.clusters == [] and s.group.startswith("market_") for s in market.values())
+    assert all(s.kind == "sector" for s in cfg.universe if s.id not in market)
+    members = {s.id: s.clusters for s in cfg.universe}                  # the cluster rollup's own membership rule
+    assert not any(sid in {c for ids in [[k for k, v in members.items() if cid in v] for cid in {c for v in members.values() for c in v}] for c in ids}
+                   for sid in market)
+
+
+def test_market_line_with_cluster_or_bad_kind_is_rejected():
+    from ipos.sectors.config import Sector
+    base = dict(id="X", name="x", group="market_index", region="US", ticker="^X", benchmark="SPY")
+    with pytest.raises(ValueError):
+        Sector(**base, kind="market", clusters=["TECHNOLOGY_AI"])
+    with pytest.raises(ValueError):
+        Sector(**base, kind="etf")
+    assert Sector(**base, kind="market").clusters == []
+
+
 # --- store: idempotent, fail-degraded -----------------------------------
 
 def _daily_from_weekly(s: pd.Series) -> pd.DataFrame:

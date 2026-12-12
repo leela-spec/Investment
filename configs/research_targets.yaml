@@ -48,7 +48,7 @@ consensus:
 
 outcome:
   max_gap_days: 14           # a start or end value must lie at most this many days before the date asked for
-  min_move: {series: 5.0, index: 5.0, module: 5.0, cluster: 0.5, sector: 1.0}   # score points; sector in % relative strength
+  min_move: {series: 5.0, index: 5.0, module: 5.0, cluster: 0.5, sector: 1.0, market: 1.0}   # score points; sector = % relative strength, market = % price change
 
 sources:                      # locator.path substring -> title shown on the dashboard
   - {match: "Markt-Bericht",        title: "Chartzeit Markt-Bericht 2026-11-29"}
@@ -64,10 +64,19 @@ class_targets:
   SECTOR:    [{kind: cluster, polarity: 1}]            # id = cluster key of portfolio_mapping.yaml
   INDEX:     [{kind: index, polarity: 1, needs_series: true},       # all registry indices are higher_is_better
               {kind: module, id: EquityRisk, polarity: 1, needs_series: true}]
+  INDEX_NO_SERIES:     [{kind: module, id: EquityRisk, polarity: 1}]    # Dow, Nasdaq Composite via market_lines
+  COMMODITY_NO_SERIES: [{kind: module, id: Commodities, polarity: 1}]   # Brent via market_lines
   COMMODITY: [{kind: series, polarity: 1, needs_series: true},      # GOLD, WTI, COPPER: higher_is_better true
               {kind: module, id: Commodities, polarity: 1, needs_series: true}]
   FX:        [{kind: series, polarity: 1, needs_series: true}]
   CRYPTO:    [{kind: cluster, id: CRYPTO_DIGITAL_ASSETS, polarity: 1}]      # no Bitcoin series; the owner's crypto cluster
+
+# Price lines that research names and Machine A has no series for (resolver class INDEX/COMMODITY with series null).
+# Key = normalised entity text, value = id in configs/sectors.yaml with kind: market (own Yahoo price history, no cluster).
+market_lines:
+  "dow jones": DJI
+  "nasdaq composite": IXIC
+  "brent": BRENT
 
 # Keyword rules for records the resolver leaves as NOT_INSTRUMENT / UNRESOLVED. All given conditions must hold.
 #   types: highlight_type list (omit = any); entity_any / entity_none: case-insensitive substrings of the entity text;
@@ -147,6 +156,16 @@ rules:
     text_any: [cybersecurity, cybersicherheit]
     targets:
       - {kind: sector, id: CIBR, polarity: 1}
+  - id: discounters                      # configs/sectors.yaml XRT note: "research names Macy's, TJX, Costco"
+    types: [sector_call]
+    entity_any: [Discounter]
+    targets:
+      - {kind: sector, id: XRT, polarity: 1}
+  - id: duration_bonds                   # modules.yaml: RatesLiquidity owns the duration stance
+    types: [sector_call]
+    entity_any: [bonds, duration]
+    targets:
+      - {kind: module, id: RatesLiquidity, polarity: 1}
   - id: trade_policy_events
     types: [dated_risk_event]
     entity_any: [TARIFF, TRADE TRUCE, RUSSIA]
@@ -163,3 +182,31 @@ rules:
     entity_any: [OPEC]
     targets:
       - {kind: module, id: Commodities, polarity: 1}
+
+# Dated events (highlight_type dated_risk_event) always get a target `event` (id "<entity>@<date>", date = expires_at, else
+# read from the horizon text). When the record has no line of its own, event_affects names the affected lines; they get a
+# marker too. Polarity +1: the record's direction is its effect on the affected line (neutral = 50).
+event_affects:
+  - id: fomc
+    entity_any: [FED]
+    targets:
+      - {kind: series, id: DFF, polarity: 1}
+      - {kind: module, id: RatesLiquidity, polarity: 1}
+  - id: eurozone_data
+    entity_any: [EUROZONE]
+    targets:
+      - {kind: series, id: EURUSD, polarity: 1}          # the record: "the data point for ECB expectations"
+  - id: us_funding_deadline
+    entity_is: [US]
+    targets:
+      - {kind: index, id: SPX, polarity: 1}
+  - id: ai_conferences_and_cloud
+    entity_any: [UBS GLOBAL TECHNOLOGY, AWS RE:INVENT, EARNINGS 1 DEC]
+    targets:
+      - {kind: cluster, id: TECHNOLOGY_AI, polarity: 1}
+      - {kind: sector, id: SMH, polarity: 1}
+  - id: software_and_retail_earnings
+    entity_any: [EARNINGS 2-3 DEC]
+    targets:
+      - {kind: sector, id: IGV, polarity: 1}
+      - {kind: sector, id: XRT, polarity: 1}

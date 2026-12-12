@@ -32,12 +32,13 @@ def wh(tmp_path: Path) -> mk.Warehouse:
     c.execute("create table fact_score(series_id varchar, as_of_date date, score_0_100 double)")
     c.execute("create table agg_module(module_id varchar, as_of_date date, module_score double)")
     c.execute("create table cluster_weekly(cluster_id varchar, week_end date, score_mean double)")
-    c.execute("create table sector_weekly(sector_id varchar, week_end date, rs double)")
+    c.execute("create table sector_weekly(sector_id varchar, week_end date, rs double, close double)")
     c.execute("insert into fact_score values ('DFF','2026-10-30',60),('DFF','2026-11-27',60),('DFF','2026-12-11',40),"
               "('EURUSD','2026-10-30',40),('EURUSD','2026-12-11',52)")
     c.execute("insert into agg_module values ('RatesLiquidity','2026-11-27',50),('RatesLiquidity','2026-12-11',30)")
     c.execute("insert into cluster_weekly values ('TECHNOLOGY_AI','2026-11-27',2.0),('TECHNOLOGY_AI','2026-12-11',1.0)")
-    c.execute("insert into sector_weekly values ('SMH','2026-11-27',100),('SMH','2026-12-11',90)")
+    c.execute("insert into sector_weekly values ('SMH','2026-11-27',100,1),('SMH','2026-12-11',90,1),"
+              "('DJI','2026-11-27',50,100),('DJI','2026-12-11',50,96)")
     c.close()
     return mk.Warehouse(p)
 
@@ -81,11 +82,71 @@ def test_stock_index_cluster_targets(wh):
 
 
 def test_unmapped_with_reason(wh):
-    out = build([rec(id="U1", highlight_type="sector_call", entity="Dow Jones"),
-                 rec(id="U2", highlight_type="dated_risk_event", entity="FED", direction="neutral")], wh)
+    out = build([rec(id="U1", highlight_type="sector_call", entity="Zzz Unknown Thing")], wh)
     assert out["markers"] == []
-    reasons = {u["record_id"]: u["reason"] for u in out["unmapped"]}
-    assert "no Machine A registry series" in reasons["U1"] and "no rule" in reasons["U2"]
+    assert "no rule" in out["unmapped"][0]["reason"] and out["unmapped"][0]["record_id"] == "U1"
+
+
+def test_market_lines_for_dow_nasdaq_composite_and_brent(wh):
+    out = build([rec(id="D", highlight_type="sector_call", entity="Dow Jones", direction="up"),
+                 rec(id="N", highlight_type="sector_call", entity="Nasdaq Composite", direction="down"),
+                 rec(id="B", highlight_type="fx_commodity", entity="BRENT", direction="up")], wh)
+    got = {(m["record_id"], m["target_kind"], m["target_id"]): m for m in out["markers"]}
+    assert got[("D", "market", "DJI")]["score"] == 70 and got[("D", "market", "DJI")]["target_label"] == "Dow Jones Industrial Average"
+    assert got[("N", "market", "IXIC")]["score"] == 30 and ("D", "module", "EquityRisk") in got
+    assert got[("B", "market", "BRENT")]["score"] == 70 and ("B", "module", "Commodities") in got
+    assert out["unmapped"] == []
+
+
+def test_partial_multi_part_entity_maps_what_resolves(wh):
+    out = build([rec(id="P", highlight_type="sector_call", entity="Nasdaq, S&P 500", direction="down")], wh)
+    assert {(m["target_kind"], m["target_id"]) for m in out["markers"]} == {("index", "SPX"), ("module", "EquityRisk")}
+    assert out["partial"][0]["record_id"] == "P" and "Nasdaq" in out["partial"][0]["reason"]
+
+
+def test_discounter_and_duration_bonds_rules(wh):
+    out = build([rec(id="X", highlight_type="sector_call", entity="Discounter (TJX, Costco)", direction="up"),
+                 rec(id="Y", highlight_type="sector_call", entity="short-to-mid-duration bonds (with cash)", direction="relative")], wh)
+    got = {(m["record_id"], m["target_kind"], m["target_id"]): m for m in out["markers"]}
+    assert got[("X", "sector", "XRT")]["score"] == 70 and got[("Y", "module", "RatesLiquidity")]["score"] == 50
+    assert out["unmapped"] == []
+
+
+def test_dated_events_get_event_target_and_affected_lines(wh):
+    fomc = rec(id="E1", highlight_type="dated_risk_event", entity="FED", direction="neutral", expires_at="2026-12-09",
+               horizon="Fed-Sitzung am 9. Dezember")
+    funding = rec(id="E2", highlight_type="dated_risk_event", entity="US", direction="down", expires_at=None,
+                  horizon="am 11. Dezember", said_on="2026-11-29")
+    tariffs = rec(id="E3", highlight_type="dated_risk_event", entity="US TARIFFS", direction="down", expires_at="2027-01-25")
+    out = build([fomc, funding, tariffs], wh)
+    got = {(m["record_id"], m["target_kind"], m["target_id"]): m for m in out["markers"]}
+    ev = got[("E1", "event", "fed@2026-12-09")]
+    assert ev["event_date"] == "2026-12-09" and ev["event_date_basis"] == "expires_at" and ev["status"] == "expired"
+    assert {(a["kind"], a["id"]) for a in ev["affects"]} == {("series", "DFF"), ("module", "RatesLiquidity")}
+    assert ("E1", "series", "DFF") in got and got[("E1", "series", "DFF")]["event_date"] == "2026-12-09"
+    f = got[("E2", "event", "us@2026-12-11")]                           # date read from the horizon text, year from said_on
+    assert f["event_date_basis"] == "horizon_parsed" and f["score"] == 30 and ("E2", "index", "SPX") in got
+    t = got[("E3", "event", "us-tariffs@2027-01-25")]                  # already has a module line: no extra affected-line markers
+    assert [(a["kind"], a["id"]) for a in t["affects"]] == [("module", "EquityRisk")] and ("E3", "module", "EquityRisk") in got
+    assert t["outcome"]["label"] == "not_scoreable"
+    assert out["unmapped"] == []
+
+
+def test_event_date_parser():
+    assert mk.event_date(rec(expires_at="2026-12-02"))[0] == D(2026, 12, 2)
+    assert mk.event_date(rec(expires_at=None, horizon="am 1. und 2. Dezember", said_on="2026-11-29")) == (D(2026, 12, 1), "horizon_parsed")
+    assert mk.event_date(rec(expires_at=None, horizon="Dec 11", said_on="2026-11-29"))[0] == D(2026, 12, 11)
+    assert mk.event_date(rec(expires_at=None, horizon="am Dienstag", entity="EARNINGS 1 DEC (Marvell)", said_on="2026-11-29"))[0] == D(2026, 12, 1)
+    assert mk.event_date(rec(expires_at=None, horizon="am Dienstag", entity="FED"))[0] is None
+
+
+def test_market_outcome_uses_price_change(wh):
+    up = build([rec(id="M1", highlight_type="sector_call", entity="Dow Jones", direction="up", expires_at="2026-12-11")], wh)["markers"]
+    dji = next(m for m in up if m["target_kind"] == "market")
+    assert dji["outcome"]["label"] == "wrong" and dji["outcome"]["unit"] == "% price change"      # claim up, DJI fell 100 -> 96
+    assert dji["outcome"]["delta"] == -4.0
+    down = build([rec(id="M2", highlight_type="sector_call", entity="Dow Jones", direction="down", expires_at="2026-12-11")], wh)["markers"]
+    assert next(m for m in down if m["target_kind"] == "market")["outcome"]["label"] == "right"
 
 
 def test_status_and_dates(wh):
@@ -199,7 +260,7 @@ def test_run_writes_file_with_schema(tmp_path: Path, wh):
     out = tmp_path / "m.json"
     doc = mk.run(out, D(2026, 12, 11), [d], resolver=Resolver(make_sources()), warehouse=tmp_path / "w.duckdb")
     on_disk = json.loads(out.read_text(encoding="utf-8"))
-    assert on_disk["schema_version"] == "1.0" and on_disk["counts"]["markers"] == len(doc["markers"]) == 6
+    assert on_disk["schema_version"] == "1.1" and on_disk["counts"]["markers"] == len(doc["markers"]) == 6
     m0 = on_disk["markers"][0]
     for key in ("marker_id", "record_id", "source_title", "said_on", "ingested_on", "expires_at", "status", "target_kind", "target_id",
                 "target_label", "claim", "score", "score_reason", "claim_by", "quote", "locator", "trace_link", "outcome", "chart_date"):

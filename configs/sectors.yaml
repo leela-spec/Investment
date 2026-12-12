@@ -80,6 +80,13 @@ universe:
   - {id: BTC,  name: "Bitcoin (BTC-USD)",  group: crypto_asset, region: GLOBAL, ticker: BTC-USD, benchmark: SPY, clusters: [CRYPTO_DIGITAL_ASSETS], note: "Coinshares XBT tracker"}
   - {id: ETH,  name: "Ether (ETH-USD)",    group: crypto_asset, region: GLOBAL, ticker: ETH-USD, benchmark: SPY, clusters: [CRYPTO_DIGITAL_ASSETS], note: "21Shares Ethereum"}
 
+  # --- Market lines (kind: market): price lines that research names and Machine A has no series for. They carry no
+  # cluster (clusters: []), so they never enter a cluster rollup, and are not sectors. Research markers point at them
+  # (configs/research_targets.yaml market_lines). Yahoo total return of the index or front-month future, benchmark SPY.
+  - {id: DJI,   name: "Dow Jones Industrial Average", kind: market, group: market_index,     region: US,     ticker: "^DJI", benchmark: SPY, clusters: [], note: "research names Dow levels; registry has no Dow series"}
+  - {id: IXIC,  name: "Nasdaq Composite",             kind: market, group: market_index,     region: US,     ticker: "^IXIC", benchmark: SPY, clusters: [], note: "registry holds the Nasdaq-100 (NDX) only"}
+  - {id: BRENT, name: "Brent crude (front month)",    kind: market, group: market_commodity, region: GLOBAL, ticker: "BZ=F", benchmark: SPY, clusters: [], note: "registry holds WTI only"}
+
   # --- Europe: STOXX Europe 600 sectors (iShares UCITS, Xetra, EUR), benchmark EXSA
   - {id: EU_BANKS,     name: "EU Banks",               group: eu_sector, region: EU, ticker: EXV1.DE, benchmark: EXSA, clusters: [FINANCIALS_VALUE]}
   - {id: EU_INSUR,     name: "EU Insurance",           group: eu_sector, region: EU, ticker: EXH5.DE, benchmark: EXSA, clusters: [FINANCIALS_VALUE], note: "Allianz, Munich Re"}

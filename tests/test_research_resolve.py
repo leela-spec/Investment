@@ -38,6 +38,8 @@ def make_sources() -> Sources:
         norm_name("Dow Jones"): {"entity": "Dow Jones", "cls": "INDEX", "series": None, "note": "no Dow series"},
         norm_name("BITCOIN"): {"entity": "BITCOIN", "cls": "CRYPTO", "series": None, "note": "no series"},
         norm_name("Bad Alias"): {"entity": "Bad Alias", "cls": "INDEX", "series": "NOPE"},
+        norm_name("Nasdaq Composite"): {"entity": "Nasdaq Composite", "cls": "INDEX", "series": None, "note": "no series"},
+        norm_name("BRENT"): {"entity": "BRENT", "cls": "COMMODITY", "series": None, "note": "no series"},
     }
     s.non_instruments = {norm_name("FED"): "macro", norm_name("US EQUITY INDICES"): "aggregate"}
     return s
